@@ -3,7 +3,6 @@ package de.neitzel.stalwartadminfx;
 import de.neitzel.fx.docking.*;
 import de.neitzel.fx.i18n.*;
 import de.neitzel.fx.view.*;
-import de.neitzel.grid.MemoryColumn;
 import de.neitzel.net.jmap.core.*;
 import de.neitzel.net.jmap.stalwart.management.*;
 import de.neitzel.net.jmap.stalwart.management.TelemetrySnapshot.Source;
@@ -12,8 +11,6 @@ import javafx.application.Platform;
 import javafx.beans.InvalidationListener;
 import javafx.beans.property.*;
 import javafx.beans.value.ObservableValue;
-import javafx.collections.FXCollections;
-import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
@@ -50,7 +47,7 @@ final class TelemetryPanel implements AutoCloseable {
     /** Displays the retained observations, with stable keys across page and sort changes. */
     private DataGrid<Long, TelemetryRows.Row> table;
     /** Source-ordered history, bounded independently of the displayed sort and page. */
-    private final ObservableList<TelemetryRows.Row> observations = FXCollections.observableArrayList();
+    private final List<TelemetryRows.Row> observations = new ArrayList<>();
     /** Displays the last known interruption in observation coverage. */
     private final Label gap;
     /** Selects the Stalwart observation endpoint. */
@@ -250,33 +247,9 @@ final class TelemetryPanel implements AutoCloseable {
         var query = keepQuery && table != null ? table.stateProperty().get().requested() : null;
         Long selected = keepQuery && table != null ? table.selectedKeyProperty().get() : null;
         if (table != null) table.close();
-        table = new DataGrid<>();
-        table.setId("telemetryRows");
-        table.setKeyFactory(TelemetryRows.Row::sequence);
-        table.setItems(observations);
-        var display = new LinkedHashMap<String, Function<TelemetryRows.Row, String>>();
-        column(display, "measured", "measuredSeconds", MemoryColumn.Kind.DECIMAL, 155, r -> time(r.measured()));
-        column(display, "observed", "observedSeconds", MemoryColumn.Kind.DECIMAL, 155, r -> time(r.observed()));
-        column(display, "node", "node", MemoryColumn.Kind.TEXT, 145, TelemetryRows.Row::node);
-        column(display, "event", "title", MemoryColumn.Kind.TEXT, 140, TelemetryRows.Row::title);
-        column(display, "rate", "rate", MemoryColumn.Kind.DECIMAL, 75, r -> r.rate() == null
-                ? "—" : java.text.NumberFormat.getNumberInstance(language.getLocale()).format(r.rate()));
-        column(display, "queue", "queue", MemoryColumn.Kind.TEXT, 120, r -> r.queue().isEmpty()
-                ? messages.text("tel.noReference") : r.queue());
-        column(display, "detail", "details", MemoryColumn.Kind.TEXT, 400, TelemetryRows.Row::details);
-        table.setRowFactory(row -> {
-            var cells = new LinkedHashMap<String, Region>();
-            var box = new HBox();
-            display.forEach((id, text) -> {
-                var label = new Label(text.apply(row));
-                cells.put(id, label);
-                box.getChildren().add(label);
-            });
-            return new ResultRow(box, cells, () -> {});
-        });
+        table = TelemetryGrid.create(messages, observations, this::time);
         table.selectedElementProperty().addListener((obs, old, current) -> updateControls());
         gridHost.getChildren().setAll(table);
-        table.initialize();
         if (query == null) {
             table.load();
         } else {
@@ -285,28 +258,6 @@ final class TelemetryPanel implements AutoCloseable {
             table.setPageRequest(query.page());
             if (selected != null) table.select(selected);
         }
-    }
-
-    /**
-     * Pairs a localized cell renderer with a typed grid attribute for sorting and filtering.
-     * @param display column renderers in header order
-     * @param id stable column ID and translation suffix
-     * @param attribute public row accessor for the query value
-     * @param kind scalar type of the query value
-     * @param width initial column width in pixels
-     * @param text localized cell projection
-     */
-    private void column(Map<String, Function<TelemetryRows.Row, String>> display, String id,
-            String attribute, MemoryColumn.Kind kind, int width, Function<TelemetryRows.Row, String> text) {
-        var column = new DataGridColumn();
-        column.setId(id);
-        column.setHeader(messages.text("tel." + id));
-        column.setAttribute(attribute);
-        column.setKind(kind);
-        column.setMinimumWidth(55);
-        column.setWidth(width);
-        table.getColumns().add(column);
-        display.put(id, text);
     }
 
     /**
@@ -403,7 +354,8 @@ final class TelemetryPanel implements AutoCloseable {
         if (closed) return;
         stop(true);
         observations.clear();
-        table.first();
+        if (table.getPageSize() == 0) table.refresh();
+        else table.first();
         lastObserved = null;
         appliedNode = node.getText().strip();
         appliedQueue = queue.getText().strip();
@@ -420,11 +372,17 @@ final class TelemetryPanel implements AutoCloseable {
         try {
             var api = sessions.telemetry(current);
             if (live()) {
-                var incoming = new TelemetryInbox<TelemetrySnapshot>(32, Platform::runLater, (lost, frames)->{
-                    if (!valid(ticket,current)) return;
-                    if(lost){gapAt=Instant.now(); rows.reset();}
-                    for(var frame:frames)accept(ticket,current,frame,false);
-                });
+                var incoming = new TelemetryInbox<TelemetrySnapshot>(32, Platform::runLater,
+                        (lost, frames) -> {
+                            if (!valid(ticket, current)) return;
+                            if (lost) {
+                                gapAt = Instant.now();
+                                rows.reset();
+                            }
+                            for (var frame : frames) accept(frame, false);
+                            table.refresh();
+                            translate();
+                        });
                 inbox=incoming;
                 pending=api.live(selected,incoming::offer);
             } else if (selected == Source.PROMETHEUS) {
@@ -442,9 +400,11 @@ final class TelemetryPanel implements AutoCloseable {
                                                     inbox.drain();inbox.close();inbox=null;
                                                 }
                                                 pending = null;
-                                                if (error == null)
-                                                    accept(ticket, current, snapshot, true);
-                                                else {
+                                                if (error == null) {
+                                                    accept(snapshot, true);
+                                                    table.refresh();
+                                                    translate();
+                                                } else {
                                                     state =
                                                             error.getCause()
                                                                             instanceof
@@ -506,33 +466,26 @@ final class TelemetryPanel implements AutoCloseable {
     }
 
     /**
-     * Updates the bounded live sample display or replaces the historical snapshot.
+     * Applies one frame to the bounded history and rate baselines. The caller refreshes the grid
+     * once after all frames in an FX dispatch have been applied.
      *
-     * @param ticket generation that requested this source
-     * @param current authenticated context
      * @param snapshot measurements and availability of this source
      * @param terminal true for the final completion of a read or subscription
      */
-    private void accept(
-            long ticket,
-            ProfileSessions.Context current,
-            TelemetrySnapshot snapshot,
-            boolean terminal) {
-        if (!valid(ticket, current)) return;
+    private void accept(TelemetrySnapshot snapshot, boolean terminal) {
         lastObserved = snapshot.observedAt();
         var found =
                 rows.select(snapshot, appliedWindow, appliedNode, aggregate() ? "" : appliedQueue);
-        var items = live() ? new ArrayList<>(observations) : new ArrayList<TelemetryRows.Row>();
-        items.addAll(found);
+        if (!live()) observations.clear();
+        observations.addAll(found);
         var cutoff = lastObserved.minus(appliedWindow);
-        items.removeIf(
+        observations.removeIf(
                 row -> (row.measured() == null ? row.observed() : row.measured()).isBefore(cutoff));
-        if (items.size() > 500) {
-            if (live()) items.subList(0, items.size() - 500).clear();
-            else items.subList(500, items.size()).clear();
+        if (observations.size() > 500) {
+            if (live()) observations.subList(0, observations.size() - 500).clear();
+            else observations.subList(500, observations.size()).clear();
             gapAt = lastObserved;
         }
-        observations.setAll(items);
         state = "tel." + snapshot.status();
         if (snapshot.status() == TelemetrySnapshot.Status.UNSUPPORTED
                 && source.getValue().enterprise()
@@ -543,11 +496,10 @@ final class TelemetryPanel implements AutoCloseable {
         }
         if ((snapshot.status() == TelemetrySnapshot.Status.AVAILABLE
                         || snapshot.status() == TelemetrySnapshot.Status.EMPTY)
-                && items.isEmpty())
+                && observations.isEmpty())
             state = appliedQueue.isEmpty() || aggregate() ? "tel.EMPTY" : "tel.unmatched";
         if (live() && terminal && snapshot.status() == TelemetrySnapshot.Status.GAP)
             state = "tel.disconnected";
-        translate();
     }
 
     /**

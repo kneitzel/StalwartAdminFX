@@ -6,10 +6,13 @@ import com.google.gson.Gson;
 import com.sun.net.httpserver.HttpExchange;
 
 import de.neitzel.fx.docking.DockableId;
+import de.neitzel.fx.i18n.Localizer;
 import de.neitzel.fx.test.*;
 import de.neitzel.fx.view.DataGrid;
 import de.neitzel.grid.GridCoordinator;
 import de.neitzel.grid.GridRow;
+import de.neitzel.grid.SortKey;
+import de.neitzel.grid.TextFilter;
 import de.neitzel.net.jmap.stalwart.management.TelemetrySnapshot.Source;
 
 import javafx.scene.Parent;
@@ -23,6 +26,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.*;
 
 /** Exercises telemetry source selection, access feedback and navigation in the docked tool. */
@@ -30,6 +34,54 @@ import java.util.*;
 class TelemetryWorkspaceTest {
     /** Creates the fixture for one telemetry workbench test. */
     TelemetryWorkspaceTest() {}
+
+    /**
+     * Checks numeric ordering, paging and selection when two events have identical payloads.
+     * @param fx fixture that owns the JavaFX application thread
+     * @throws Exception if creating, querying or closing the grid on the FX thread fails
+     */
+    @Test
+    void sortsRealRatesAndKeepsRepeatedObservationsDistinct(FxFixture fx) throws Exception {
+        Instant at = Instant.parse("2026-11-01T12:00:00Z");
+        var rows = List.of(
+                new TelemetryRows.Row(1, at, at, "node", "same", "", 10.0, "queue"),
+                new TelemetryRows.Row(2, at, at, "node", "same", "", 10.0, "queue"),
+                new TelemetryRows.Row(3, null, at, "node", "other", "", 2.0, ""));
+        var grid = fx.call(() -> {
+            var language = new Localizer(Locale.GERMAN, Locale.ENGLISH,
+                    new Localizer.Catalog(Workspace.class, "Workbench"));
+            var view = TelemetryGrid.create(language.forClass(Workspace.class), rows,
+                    instant -> Objects.toString(instant, "—"));
+            view.setPageSize(2);
+            view.setSort(new SortKey("rate", SortKey.Direction.ASCENDING));
+            return view;
+        });
+        try {
+            fx.await("rates are sorted numerically", () -> {
+                var state = grid.stateProperty().get();
+                return state.phase() == GridCoordinator.Phase.READY
+                        && state.result().rows().stream().map(GridRow::key).toList().equals(List.of(3L, 1L));
+            });
+            fx.run(grid::next);
+            fx.await("second identical event appears on the next page", () -> {
+                var state = grid.stateProperty().get();
+                return state.phase() == GridCoordinator.Phase.READY
+                        && state.result().rows().stream().map(GridRow::key).toList().equals(List.of(2L));
+            });
+            fx.run(() -> grid.setFilters(List.of(new TextFilter("event", TextFilter.Operator.EQUALS, "same", true))));
+            fx.await("text filter restores both matching events on page one", () -> {
+                var state = grid.stateProperty().get();
+                return state.phase() == GridCoordinator.Phase.READY
+                        && state.result().rows().stream().map(GridRow::key).toList().equals(List.of(1L, 2L));
+            });
+            fx.run(() -> {
+                grid.select(2L);
+                assertSame(rows.get(1), grid.selectedElementProperty().get());
+            });
+        } finally {
+            fx.run(grid::close);
+        }
+    }
 
     /** Dockable identifier for the telemetry tool under test. */
     static final DockableId TOOL = new DockableId("telemetry");

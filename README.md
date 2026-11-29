@@ -4,7 +4,7 @@ StalwartAdminFX ist ein JavaFX-Arbeitsplatz zur Verwaltung und Überwachung von 
 
 ## Bauen und starten
 
-Voraussetzungen sind ein JDK 25 mit aktuellem Wartungsupdate und das zum POM passende NeitzelLib-Snapshot. Der Maven-Wrapper liegt im Checkout. Die folgenden Befehle verwenden vom StalwartAdminFX-Checkout aus eine separate lokale Maven-Ablage für diesen Entwicklungsstand. Bei einem anderen Verzeichnislayout den Pfad zum NeitzelLib-Checkout anpassen.
+Voraussetzungen sind ein JDK 25 ab Wartungsstand 25.0.5.1 und das zum POM passende NeitzelLib-Snapshot. Mit `./mvnw -v` lässt sich das tatsächlich verwendete JDK prüfen. Unter Linux benötigt der Image-Build außerdem `objcopy` (auf Debian und Ubuntu im Paket `binutils`). Der Maven-Wrapper liegt im Checkout. Die folgenden Befehle verwenden vom StalwartAdminFX-Checkout aus eine separate lokale Maven-Ablage für diesen Entwicklungsstand. Bei einem anderen Verzeichnislayout den Pfad zum NeitzelLib-Checkout anpassen.
 
 ```sh
 repo="$PWD/target-maven-repository"

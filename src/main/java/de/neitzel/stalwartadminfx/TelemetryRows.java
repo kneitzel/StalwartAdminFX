@@ -26,7 +26,7 @@ final class TelemetryRows {
      *     otherwise
      * @param queue positively identified queue object, empty when no correlation is known
      */
-    public record Row(
+    record Row(
             long sequence,
             Instant measured,
             Instant observed,
@@ -34,33 +34,7 @@ final class TelemetryRows {
             String title,
             String details,
             Double rate,
-            String queue) {
-        /**
-         * Supplies a numeric sort key independent of the timestamp's localized rendering.
-         * @return measured epoch seconds with nanosecond precision, or null if omitted
-         */
-        public BigDecimal measuredSeconds() {
-            return epochSeconds(measured);
-        }
-
-        /**
-         * Supplies the numeric receipt time to the grid.
-         * @return observed epoch seconds with nanosecond precision
-         */
-        public BigDecimal observedSeconds() {
-            return epochSeconds(observed);
-        }
-
-        /**
-         * Converts the full Instant range without truncating to milliseconds.
-         * @param instant measurement or receipt time, possibly absent
-         * @return seconds since the epoch including the fractional second, or null
-         */
-        private static BigDecimal epochSeconds(Instant instant) {
-            return instant == null ? null : BigDecimal.valueOf(instant.getEpochSecond())
-                    .add(BigDecimal.valueOf(instant.getNano(), 9));
-        }
-    }
+            String queue) {}
 
     /**
      * Baseline for computing the change in one cumulative metric.
