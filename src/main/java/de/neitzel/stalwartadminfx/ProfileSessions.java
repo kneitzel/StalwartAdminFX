@@ -143,19 +143,26 @@ final class ProfileSessions implements AutoCloseable {
         return CompletableFuture.supplyAsync(
                 () -> {
                     try {
-                        String credential = supplied;
+                        boolean apiKey = profile.method() == ServerProfile.Method.API_KEY;
+                        String credential = apiKey ? supplied : null;
                         if (remember && (credential == null || credential.isBlank()))
                             credential = readVault(profile.secretId());
-                        if (profile.method() == ServerProfile.Method.API_KEY) {
+                        boolean retained = false;
+                        if (apiKey) {
                             if (credential == null || credential.isBlank())
                                 throw new SignInRequired();
                             next.bearer = credential;
                         } else {
-                            StalwartTokens tokens;
-                            if (credential == null || credential.isBlank()) tokens = login(next);
-                            else tokens = next.http.refresh(profile.clientId(), credential).join();
-                            next.applyTokens(tokens, credential);
-                            credential = next.refreshToken;
+                            if (credential == null || credential.isBlank()) {
+                                next.applyTokens(login(next), null);
+                            } else {
+                                next.applyTokens(
+                                        next.http.refresh(profile.clientId(), credential).join(),
+                                        credential);
+                            }
+                            if (remember && next.refreshToken != null) {
+                                retained = saveVault(next, next.refreshToken);
+                            }
                         }
                         JmapSession session = next.client.discover().join();
                         var info = next.http.account().join();
@@ -170,8 +177,7 @@ final class ProfileSessions implements AutoCloseable {
                             throw new IOException("Missing management account");
                         }
                         requireActive(next);
-                        boolean retained =
-                                remember && credential != null && saveVault(next, credential);
+                        if (remember && apiKey) retained = saveVault(next, credential);
                         synchronized (this) {
                             requireActive(next);
                             current =
@@ -425,10 +431,6 @@ final class ProfileSessions implements AutoCloseable {
         requireActive(a);
         long remaining =
                 Math.max(1, Duration.between(java.time.Instant.now(), a.expiresAt).toMillis());
-        long delay =
-                a.refreshToken == null
-                        ? remaining
-                        : Math.max(1, remaining - Math.min(30000, remaining / 5));
         if (a.deadline != null) a.deadline.cancel(false);
         var expected = a.expiresAt;
         a.deadline =
@@ -442,6 +444,8 @@ final class ProfileSessions implements AutoCloseable {
                         },
                         remaining,
                         TimeUnit.MILLISECONDS);
+        if (a.refreshToken == null) return;
+        long delay = Math.max(1, remaining - Math.min(30000, remaining / 5));
         a.timer =
                 expiry.schedule(
                         () -> Thread.startVirtualThread(() -> renew(a)),
@@ -537,7 +541,8 @@ final class ProfileSessions implements AutoCloseable {
          */
         void applyTokens(StalwartTokens tokens, String previous) {
             bearer = tokens.accessToken();
-            refreshToken = tokens.refreshToken() == null ? previous : tokens.refreshToken();
+            String rotated = tokens.refreshToken();
+            refreshToken = rotated == null || rotated.isBlank() ? previous : rotated;
             scopes = Optional.of(tokens.scopes());
             expiresAt = java.time.Instant.now().plusSeconds(tokens.expiresIn());
         }

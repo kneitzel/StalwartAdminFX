@@ -13,7 +13,6 @@ import javafx.scene.control.*;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.VBox;
 
-import java.awt.Desktop;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
@@ -31,6 +30,7 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
 
         /** Localized command identifier. */
         final String key;
+
         /** Required Stalwart query permission. */
         final String permission;
 
@@ -77,22 +77,22 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
      * @param messages workbench translation bundle
      * @param writes serial background writer
      * @param open opens or activates a scoped dockable ID on the FX thread
+     * @param vault operating system storage for opted-in credentials
+     * @param browser launcher for interactive sign-in
      */
     ProfileNavigation(
             ServerProfiles catalog,
             Localizer language,
             Messages messages,
             Executor writes,
-            Consumer<String> open) {
+            Consumer<String> open,
+            CredentialVault vault,
+            ProfileSessions.Browser browser) {
         this.catalog = catalog;
         this.messages = messages;
         this.language = language;
         this.writes = writes;
-        sessions =
-                new ProfileSessions(
-                        CredentialVault.system(),
-                        uri -> Desktop.getDesktop().browse(uri),
-                        this::sessionChanged);
+        sessions = new ProfileSessions(vault, browser, this::sessionChanged);
         profiles.setId("serverProfiles");
         profiles.accessibleTextProperty().bind(messages.observable("profile.choose"));
         profiles.promptTextProperty().bind(messages.observable("profile.choose"));
@@ -203,7 +203,7 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
         long generation = ++revision;
         connecting = true;
         statusKey = "profile.connecting";
-        String value = key.getText();
+        String value = profile.method() == ServerProfile.Method.API_KEY ? key.getText() : null;
         key.clear();
         boolean keep = remember.isSelected();
         sessions.connect(profile, value, keep)

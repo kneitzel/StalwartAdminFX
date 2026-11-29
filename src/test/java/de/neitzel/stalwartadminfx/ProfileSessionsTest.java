@@ -22,6 +22,9 @@ class ProfileSessionsTest {
         final URI origin = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
         final CountDownLatch queried = new CountDownLatch(1), release = new CountDownLatch(1);
         final AtomicBoolean revoked = new AtomicBoolean();
+        final AtomicBoolean schemaUnavailable = new AtomicBoolean();
+        volatile String issuedRefresh = "newRefresh";
+        volatile int lifetime = 100;
         final List<String> tokenRequests = new CopyOnWriteArrayList<>();
 
         Server(String permission) throws Exception {
@@ -47,9 +50,14 @@ class ProfileSessionsTest {
                                         new String(
                                                 e.getRequestBody().readAllBytes(),
                                                 StandardCharsets.UTF_8));
-                                body =
-                                        "{\"access_token\":\"fixtureKey\",\"token_type\":\"bearer\",\"scope\":\"urn:stalwart:oauth:scope:full\",\"expires_in\":100,\"refresh_token\":\"newRefresh\"}"
-                                                .getBytes(StandardCharsets.UTF_8);
+                                var grant = new com.google.gson.JsonObject();
+                                grant.addProperty("access_token", "fixtureKey");
+                                grant.addProperty("token_type", "bearer");
+                                grant.addProperty("scope", "urn:stalwart:oauth:scope:full");
+                                grant.addProperty("expires_in", lifetime);
+                                if (issuedRefresh != null)
+                                    grant.addProperty("refresh_token", issuedRefresh);
+                                body = grant.toString().getBytes(StandardCharsets.UTF_8);
                             } else if (revoked.get()
                                     || !"Bearer fixtureKey"
                                             .equals(
@@ -73,7 +81,7 @@ class ProfileSessionsTest {
                                                         + "\"],\"edition\":\"community\",\"locale\":\"en\"}")
                                                 .getBytes(StandardCharsets.UTF_8);
                             } else if (path.equals("/api/schema")) {
-                                status = 302;
+                                status = schemaUnavailable.get() ? 503 : 302;
                                 e.getResponseHeaders().set("Location", "/api/schema/" + hash);
                                 body = new byte[0];
                             } else if (path.equals("/api/schema/" + hash)) body = zipped;
@@ -110,20 +118,7 @@ class ProfileSessionsTest {
     @Test
     void oauthCodeUsesOriginalVerifierAndOnlyRotatedRefreshTokenIsSaved() throws Exception {
         var secrets = new HashMap<String, String>();
-        CredentialVault vault =
-                new CredentialVault() {
-                    public String read(String id) {
-                        return secrets.get(id);
-                    }
-
-                    public void save(String id, String value) {
-                        secrets.put(id, value);
-                    }
-
-                    public void remove(String id) {
-                        secrets.remove(id);
-                    }
-                };
+        CredentialVault vault = vault(secrets);
         var authorization = new HashMap<String, String>();
         try (var server = new Server("sysDomainQuery");
                 var manager =
@@ -175,6 +170,73 @@ class ProfileSessionsTest {
             assertTrue(manager.connect(profile, null, true).get(8, TimeUnit.SECONDS).remembered());
             assertEquals("refresh_token", form(server.tokenRequests.getLast()).get("grant_type"));
             assertEquals("newRefresh", form(server.tokenRequests.getLast()).get("refresh_token"));
+        }
+    }
+
+    static CredentialVault vault(Map<String, String> secrets) {
+        return new CredentialVault() {
+            public String read(String id) {
+                return secrets.get(id);
+            }
+
+            public void save(String id, String value) {
+                secrets.put(id, value);
+            }
+
+            public void remove(String id) {
+                secrets.remove(id);
+            }
+        };
+    }
+
+    @Test
+    void rotatedCredentialSurvivesSubsequentSchemaOutage() throws Exception {
+        var secrets = new ConcurrentHashMap<String, String>();
+        try (var server = new Server("sysDomainQuery");
+                var sessions =
+                        new ProfileSessions(
+                                vault(secrets),
+                                uri -> fail("Unexpected browser launch"),
+                                () -> {})) {
+            var profile =
+                    new ServerProfile(
+                            UUID.randomUUID(),
+                            "Mail",
+                            "test",
+                            server.origin,
+                            ServerProfile.Method.OAUTH,
+                            "desktop");
+            secrets.put(profile.secretId(), "oldRefresh");
+            server.schemaUnavailable.set(true);
+            assertThrows(
+                    ExecutionException.class,
+                    () -> sessions.connect(profile, null, true).get(4, TimeUnit.SECONDS));
+            assertNull(sessions.current());
+            server.schemaUnavailable.set(false);
+            assertTrue(
+                    sessions.connect(profile, null, true)
+                            .get(4, TimeUnit.SECONDS)
+                            .allows("sysDomainQuery"));
+            assertEquals(
+                    List.of("oldRefresh", "newRefresh"),
+                    server.tokenRequests.stream()
+                            .map(post -> form(post).get("refresh_token"))
+                            .toList());
+        }
+    }
+
+    static void approve(URI authorization) throws Exception {
+        var query = form(authorization.getRawQuery());
+        try (var client = java.net.http.HttpClient.newHttpClient()) {
+            var callback =
+                    URI.create(
+                            query.get("redirect_uri")
+                                    + "?state="
+                                    + query.get("state")
+                                    + "&code=approved");
+            client.send(
+                    java.net.http.HttpRequest.newBuilder(callback).build(),
+                    java.net.http.HttpResponse.BodyHandlers.discarding());
         }
     }
 

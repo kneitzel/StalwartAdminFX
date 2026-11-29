@@ -11,6 +11,7 @@ final class ServerProfiles {
     private final Path file;
     private final Gson json = new Gson();
     private final Map<UUID, ServerProfile> profiles = new LinkedHashMap<>();
+    private volatile List<ServerProfile> snapshot;
 
     /**
      * Reads and validates non-secret profile metadata before the workspace opens.
@@ -33,15 +34,16 @@ final class ServerProfiles {
         } catch (RuntimeException invalid) {
             throw new IOException("Invalid profile catalog");
         }
+        snapshot = List.copyOf(profiles.values());
     }
 
     /**
-     * Obtains the current server profile catalog.
+     * Obtains the last committed catalog without waiting for disk I/O.
      *
      * @return immutable profiles in their display order
      */
-    synchronized List<ServerProfile> all() {
-        return List.copyOf(profiles.values());
+    List<ServerProfile> all() {
+        return snapshot;
     }
 
     /**
@@ -67,6 +69,7 @@ final class ServerProfiles {
                 Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
             }
             profiles.put(profile.id(), profile);
+            snapshot = List.copyOf(profiles.values());
         } finally {
             Files.deleteIfExists(tmp);
         }

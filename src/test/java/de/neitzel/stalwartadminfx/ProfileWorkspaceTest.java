@@ -101,6 +101,51 @@ class ProfileWorkspaceTest {
                 .get(8, TimeUnit.SECONDS);
     }
 
+    @Test
+    void browserLoginWithoutRefreshUsesAccessGrantUntilExpiry(FxFixture fx, @TempDir Path dir)
+            throws Exception {
+        try (var server = new ProfileSessionsTest.Server("sysQueuedMessageQuery")) {
+            server.lifetime = 2;
+            server.issuedRefresh = null;
+            var catalog = new ServerProfiles(dir);
+            catalog.save(
+                    new ServerProfile(
+                            java.util.UUID.randomUUID(),
+                            "Mail",
+                            "test",
+                            server.origin,
+                            ServerProfile.Method.OAUTH,
+                            "public"));
+            var settings = new WorkspaceFiles(dir);
+            var secrets = new java.util.concurrent.ConcurrentHashMap<String, String>();
+            var window =
+                    fx.call(
+                            () -> {
+                                Stage stage = new Stage();
+                                var workspace =
+                                        new Workspace(
+                                                stage,
+                                                settings,
+                                                Locale.ENGLISH,
+                                                java.util.concurrent.Executors
+                                                        .newSingleThreadExecutor(),
+                                                ProfileSessionsTest.vault(secrets),
+                                                ProfileSessionsTest::approve);
+                                stage.show();
+                                return new Window(stage, workspace);
+                            });
+            try {
+                fx.run(() -> button(window, "profileConnect").fire());
+                await(fx, () -> !button(window, "openQueue").isDisabled());
+                await(fx, () -> button(window, "openQueue").isDisabled());
+                assertEquals(1, server.tokenRequests.size());
+                assertTrue(secrets.isEmpty());
+            } finally {
+                fx.run(window.stage()::hide);
+            }
+        }
+    }
+
     private javafx.scene.control.DialogPane dialog() {
         return javafx.stage.Window.getWindows().stream()
                 .map(w -> w.getScene().getRoot())

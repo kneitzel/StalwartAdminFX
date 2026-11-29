@@ -87,6 +87,21 @@ final class Workspace {
      * @throws IOException if the bundled FXML layout cannot be loaded
      */
     Workspace(Stage stage, WorkspaceFiles files, Locale initialLanguage, ExecutorService writes) throws IOException {
+        this(stage, files, initialLanguage, writes, CredentialVault.system(), uri -> java.awt.Desktop.getDesktop().browse(uri));
+    }
+
+    /**
+     * Opens a workspace using the platform's credential store and browser launcher.
+     * @param stage main window
+     * @param files previously loaded workspace
+     * @param initialLanguage preferred initial display language
+     * @param writes serial workspace writer, closed with this workspace
+     * @param vault persistent credential store
+     * @param browser launcher for interactive OAuth authorization
+     * @throws IOException if the bundled FXML layout cannot be loaded
+     */
+    Workspace(Stage stage, WorkspaceFiles files, Locale initialLanguage, ExecutorService writes,
+              CredentialVault vault, ProfileSessions.Browser browser) throws IOException {
         this.writes = writes;
         this.files = files;
         this.stage = stage;
@@ -101,7 +116,7 @@ final class Workspace {
         DockPane pane = FXMLLoader.load(Workspace.class.getResource("Workspace.fxml"));
         BorderPane shell = new BorderPane(pane);
         status.setPadding(new Insets(5, 12, 5, 12));
-        profiles = new ProfileNavigation(files.profiles(), language, messages, writes, this::open);
+        profiles = new ProfileNavigation(files.profiles(), language, messages, writes, this::open, vault, browser);
         shell.setBottom(new VBox(profiles, status));
         status.managedProperty().bind(status.textProperty().isNotEmpty());
         stage.setTitle("StalwartAdminFX");
