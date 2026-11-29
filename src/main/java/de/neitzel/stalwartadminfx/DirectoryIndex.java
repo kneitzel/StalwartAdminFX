@@ -9,15 +9,25 @@ import java.util.*;
 final class DirectoryIndex {
     /** Category shown in the directory grid. */
     enum Kind {
+        /** A domain, including its distinct DNS-name aliases as fields. */
         DOMAIN,
+        /** An account with the User discriminator. */
         USER,
+        /** An account with the Group discriminator. */
         GROUP,
+        /** A resource account, such as a room. */
         RESOURCE,
+        /** An account with another or unavailable registry discriminator. */
         ACCOUNT,
+        /** A mailing list with stored recipient addresses. */
         LIST,
+        /** An email alias embedded in its account or mailing list. */
         ALIAS,
+        /** A domain signing key and its public selector metadata. */
         DKIM,
+        /** A management task related to a domain. */
         TASK,
+        /** A workbench command available to the current identity. */
         ACTION
     }
 
@@ -53,6 +63,13 @@ final class DirectoryIndex {
      * @param localized whether value is a localized status key
      */
     record Detail(String label, String value, String target, boolean localized) {
+        /**
+         * Creates a detail whose text preserves the stored value.
+         *
+         * @param label localized field name
+         * @param value literal display value
+         * @param target related record key or null
+         */
         Detail(String label, String value, String target) {
             this(label, value, target, false);
         }
@@ -117,7 +134,7 @@ final class DirectoryIndex {
                             "a:" + account.id(),
                             kind,
                             display(account.name(), account.id()),
-                            account.emailAddress(),
+                            primary(account.emailAddress(), account.name(), account.domain(), data),
                             id(account.domain()),
                             null,
                             null,
@@ -134,7 +151,7 @@ final class DirectoryIndex {
                             "l:" + list.id(),
                             Kind.LIST,
                             display(list.name(), list.id()),
-                            list.emailAddress(),
+                            primary(list.emailAddress(), list.name(), list.domain(), data),
                             id(list.domain()),
                             null,
                             null,
@@ -168,6 +185,24 @@ final class DirectoryIndex {
         if (data.queueAllowed)
             add(new Row("action:queue", Kind.ACTION, "openQueue", null, null, null, null, null));
         snapshot = List.copyOf(rows.values());
+    }
+
+    /**
+     * Resolves the primary address when the registry only supplies its name and domain reference.
+     *
+     * @param reported server-computed address, if available
+     * @param name stored local part
+     * @param domain primary domain reference
+     * @param data confirmed domain records
+     * @return original server address or a fully resolved address, null when unavailable
+     */
+    private static String primary(
+            String reported, String name, DirectoryReference domain, Data data) {
+        if (reported != null) return reported;
+        var target = data.domains.get(id(domain));
+        return name != null && target != null && target.name() != null
+                ? name + "@" + target.name()
+                : null;
     }
 
     /**

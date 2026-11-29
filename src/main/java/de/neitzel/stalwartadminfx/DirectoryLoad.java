@@ -199,7 +199,7 @@ final class DirectoryLoad {
             first = false;
             target.putAll(result.objects());
             if (!result.notFound().isEmpty()) issues.putIfAbsent(source, "dir.missing");
-            if (result.objects().values().stream().anyMatch(DirectoryLoad::missingFields))
+            if (result.objects().values().stream().anyMatch(this::missingFields))
                 issues.putIfAbsent(source, "dir.fields");
             outcome(result.status(), result.errorType());
             loaded += result.ids().size();
@@ -214,17 +214,59 @@ final class DirectoryLoad {
      * @param value projected directory record
      * @return true when required data is unavailable
      */
-    private static boolean missingFields(Object value) {
+    private boolean missingFields(Object value) {
         return switch (value) {
             case DirectoryDomain d ->
                     d.aliases() == null || d.enabled() == null || d.name() == null;
             case DirectoryAccount a ->
-                    a.aliases() == null || a.variant() == null || a.domain() == null;
+                    missingAliases(a.aliases())
+                            || a.name() == null
+                            || a.variant() == null
+                            || missingDomain(a.domain())
+                            || ("User".equals(a.variant()) && a.groups() == null)
+                            || ("Resource".equals(a.variant())
+                                    && (a.kind() == null || a.delegates() == null));
             case MailingList l ->
-                    l.aliases() == null || l.recipients() == null || l.domain() == null;
-            case DkimSignature k -> k.domain() == null || k.selector() == null;
+                    missingAliases(l.aliases())
+                            || l.name() == null
+                            || l.recipients() == null
+                            || missingDomain(l.domain());
+            case DkimSignature k ->
+                    missingDomain(k.domain())
+                            || k.selector() == null
+                            || k.algorithm() == null
+                            || k.stage() == null
+                            || k.createdAt() == null;
             default -> false;
         };
+    }
+
+    /**
+     * Resolves a registry reference against the domains read for this identity.
+     *
+     * @param reference target domain from an account, list, alias or signing key
+     * @return whether the target's DNS name is unavailable for address resolution
+     */
+    private boolean missingDomain(DirectoryReference reference) {
+        var domain = reference == null ? null : data.domains.get(reference.id());
+        return domain == null || domain.name() == null;
+    }
+
+    /**
+     * Checks the required address components and activation of every embedded registry alias. A
+     * present empty map is a confirmed absence of aliases.
+     *
+     * @param aliases aliases supplied by one account or mailing list, or null when unavailable
+     * @return whether at least one required projection field was unavailable
+     */
+    private boolean missingAliases(Map<String, EmailAlias> aliases) {
+        return aliases == null
+                || aliases.values().stream()
+                        .anyMatch(
+                                alias ->
+                                        alias.name() == null
+                                                || missingDomain(alias.domain())
+                                                || alias.enabled() == null);
     }
 
     /**

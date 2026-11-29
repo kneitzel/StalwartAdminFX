@@ -26,6 +26,82 @@ import java.util.zip.GZIPOutputStream;
 
 @FxTest
 class DirectoryWorkspaceTest {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+        "x:Account,a,name,ACCOUNT", "x:Account,a,memberGroupIds,ACCOUNT",
+        "x:Account,r,delegateIds,ACCOUNT", "x:MailingList,l,name,LIST",
+        "x:MailingList,l,recipients,LIST", "x:Account,a,aliasDomain,ACCOUNT",
+        "x:Account,a,aliasName,ACCOUNT", "x:Account,a,aliasEnable,ACCOUNT",
+        "x:Account,a,aliasUnresolved,ACCOUNT"
+    })
+    void reportsMissingProjectedRelationshipData(
+            String type, String id, String field, String source) throws Exception {
+        try (var server = new ProfileSessionsTest.Server("sysDomainQuery");
+                var sessions =
+                        new ProfileSessions(CredentialVault.memoryOnly(), uri -> {}, () -> {})) {
+            serveDirectory(
+                    server,
+                    true,
+                    null,
+                    (wire, record) -> {
+                        if (!type.equals(wire) || !id.equals(record.get("id").getAsString()))
+                            return;
+                        if (field.startsWith("alias")) {
+                            var alias = record.getAsJsonObject("aliases").getAsJsonObject("0");
+                            if ("aliasUnresolved".equals(field)) {
+                                alias.addProperty("domainId", "unlisted");
+                                return;
+                            }
+                            alias.remove(
+                                    switch (field) {
+                                        case "aliasName" -> "name";
+                                        case "aliasEnable" -> "enable";
+                                        default -> "domainId";
+                                    });
+                        } else record.remove(field);
+                    });
+            var owner =
+                    sessions.connect(server.profile(), "fixtureKey", false)
+                            .get(5, TimeUnit.SECONDS);
+            var terminal = new java.util.concurrent.CompletableFuture<DirectoryLoad.State>();
+            new DirectoryLoad(
+                            sessions,
+                            owner,
+                            state -> {
+                                if (state.done()) terminal.complete(state);
+                            })
+                    .start();
+            var state = terminal.get(7, TimeUnit.SECONDS);
+            assertEquals("dir.fields", state.issues().get(source));
+            assertNotNull(state.index().row((source.equals("ACCOUNT") ? "a:" : "l:") + id));
+        }
+    }
+
+    @Test
+    void missingComputedEmailAddressUsesTheProjectedNameAndPrimaryDomain() throws Exception {
+        try (var server = new ProfileSessionsTest.Server("sysDomainQuery");
+                var sessions =
+                        new ProfileSessions(CredentialVault.memoryOnly(), uri -> {}, () -> {})) {
+            serveDirectory(server, true, null, (wire, record) -> record.remove("emailAddress"));
+            var owner =
+                    sessions.connect(server.profile(), "fixtureKey", false)
+                            .get(5, TimeUnit.SECONDS);
+            var terminal = new java.util.concurrent.CompletableFuture<DirectoryLoad.State>();
+            new DirectoryLoad(
+                            sessions,
+                            owner,
+                            state -> {
+                                if (state.done()) terminal.complete(state);
+                            })
+                    .start();
+            var state = terminal.get(7, TimeUnit.SECONDS);
+            assertEquals("Alex@municipal.test", state.index().row("a:a").address());
+            assertEquals("List@municipal.test", state.index().row("l:l").address());
+            assertNull(state.issues().get("ACCOUNT"));
+            assertNull(state.issues().get("LIST"));
+        }
+    }
+
     @Test
     void navigatesStoredRecipientViaDomainAliasAndRetainsIndependentDetailTabs(
             FxFixture fx, @TempDir Path path) throws Exception {
@@ -389,6 +465,15 @@ class DirectoryWorkspaceTest {
 
     private static void serveDirectory(ProfileSessionsTest.Server s, boolean tasks, Delay delay)
             throws Exception {
+        serveDirectory(s, tasks, delay, (type, record) -> {});
+    }
+
+    private static void serveDirectory(
+            ProfileSessionsTest.Server s,
+            boolean tasks,
+            Delay delay,
+            java.util.function.BiConsumer<String, JsonObject> projection)
+            throws Exception {
         var gson = new Gson();
         var domain =
                 Map.of(
@@ -454,7 +539,9 @@ class DirectoryWorkspaceTest {
                                                 "aliases",
                                                 Map.of(),
                                                 "kind",
-                                                "room"),
+                                                "room",
+                                                "delegateIds",
+                                                Map.of()),
                                         Map.of(
                                                 "id",
                                                 "g",
@@ -626,6 +713,12 @@ class DirectoryWorkspaceTest {
                                 "list",
                                 rows.get(parts[0]).stream()
                                         .filter(r -> ids.contains(r.get("id")))
+                                        .map(
+                                                r -> {
+                                                    var item = gson.toJsonTree(r).getAsJsonObject();
+                                                    projection.accept(parts[0], item);
+                                                    return item;
+                                                })
                                         .toList());
                         data.put("notFound", List.of());
                     }

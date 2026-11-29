@@ -132,12 +132,12 @@ final class DirectoryDetails extends VBox {
         items.refresh();
     }
 
-    /** Opens the selected relationship through the current identity guard. */
     /** Shows an unavailable restored record separately from an empty inspector selection. */
     void missingRecord() {
         title.setText(model.text("dir.unavailable"));
     }
 
+    /** Opens the selected relationship through the current identity guard. */
     private void navigate() {
         var detail = items.getSelectionModel().getSelectedItem();
         if (state != null && detail != null && detail.target() != null)

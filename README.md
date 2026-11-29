@@ -95,7 +95,10 @@ opake Bezeichner. Ein wiederhergestellter Editor prüft die Leserechte erneut.
 Eine Domain zeigt ihre DNS-Aliasnamen, Aktivierung, Standarddomain-Status und
 zugehörige Objekte einschließlich zugänglicher Tasks. Bei E-Mail-Aliasen sind
 Inhaber, Primäradresse des Inhabers, Aliasdomain, Aktivierung und der originale
-Speicherschlüssel getrennt sichtbar. Die Empfängerliste zeigt den gespeicherten
+Speicherschlüssel getrennt sichtbar. Liefert der Server keine berechnete Primäradresse,
+setzt die App sie aus dem gelesenen lokalen Namen und der primären Domain zusammen.
+Fehlende Namen, Aliasdomains oder Beziehungsfelder kennzeichnet die Fortschrittszeile
+als unvollständig. Die Empfängerliste zeigt den gespeicherten
 Text. Zur Navigation löst die App auch einen alternativen Domainnamen auf. Ein
 mehrdeutiges oder fehlendes Ziel bleibt ohne Link. DKIM-Signaturen zeigen
 Selektor, Algorithmus, Rotationsphase und verfügbare Zeitpunkte.
