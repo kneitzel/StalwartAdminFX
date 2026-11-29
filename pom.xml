@@ -147,8 +147,8 @@
                         <configuration>
                             <rules>
                                 <requireJavaVersion>
-                                    <version>[${maven.compiler.release},26)</version>
-                                    <message>Use an up-to-date JDK 25 for compilation and the packaged runtime.</message>
+                                    <version>[${maven.compiler.release}.0.5.1,26)</version>
+                                    <message>Use JDK 25.0.5.1 or a newer JDK 25 maintenance update for compilation and packaging.</message>
                                 </requireJavaVersion>
                             </rules>
                         </configuration>
@@ -206,6 +206,11 @@
                 <artifactId>maven-javadoc-plugin</artifactId>
                 <version>${maven.javadoc.plugin}</version>
                 <configuration>
+                    <!-- Javadoc scans the shared documentation tree plus the source
+                         directory selected by the main or test report, including CLI goals. -->
+                    <sourcepath>${project.basedir}/src/main/javadoc</sourcepath>
+                    <javadocDirectory>${project.build.directory}/delombok</javadocDirectory>
+                    <testJavadocDirectory>${project.build.testSourceDirectory}</testJavadocDirectory>
                     <doclint>all</doclint>
                     <show>private</show>
                     <failOnWarnings>true</failOnWarnings>
@@ -216,9 +221,6 @@
                         <id>main-docs</id>
                         <phase>verify</phase>
                         <goals><goal>javadoc-no-fork</goal></goals>
-                        <configuration>
-                            <sourcepath>${project.build.directory}/delombok</sourcepath>
-                        </configuration>
                     </execution>
                     <execution>
                         <id>test-docs</id>

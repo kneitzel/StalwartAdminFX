@@ -96,6 +96,7 @@ final class TelemetryGrid {
             }
             return new ResultRow(box, cells, () -> {});
         }, source);
+        grid.setLocale(locale);
         grid.setId("telemetryRows");
         for (var column : columns) {
             var filter = column.query().kind() == MemoryColumn.Kind.TEXT

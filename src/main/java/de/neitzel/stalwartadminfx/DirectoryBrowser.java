@@ -181,6 +181,7 @@ final class DirectoryBrowser extends VBox implements AutoCloseable {
                             return new ResultRow(box, cells, () -> {});
                         },
                         source);
+        grid.setLocale(locale);
         grid.setColumnVisible("lookup", false);
         grid.setColumnVisible("category", false);
         grid.setId("directoryGrid");
