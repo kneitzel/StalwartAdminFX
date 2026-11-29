@@ -227,8 +227,14 @@ public final class CheckEngine implements AutoCloseable {
                         measuring = true;
                     }
                     Status finding;
+                    String evidence = "";
                     try {
-                        finding = switch (step.probe().measure(Instant.ofEpochMilli(run.deadline()))) {
+                        Instant limit = Instant.ofEpochMilli(run.deadline());
+                        var observation = step.probe() instanceof CheckPlan.MeasuredProbe detailed
+                                ? detailed.observe(limit) : new CheckPlan.Observation(step.probe().measure(limit), "");
+                        evidence = observation.evidence();
+                        finding = switch (observation.finding()) {
+                            case WARNING -> Status.WARNING;
                             case SUCCESS -> Status.SUCCESS;
                             case FAILED -> Status.FAILED;
                             case NO_MEASUREMENT -> Status.NO_MEASUREMENT;
@@ -240,7 +246,7 @@ public final class CheckEngine implements AutoCloseable {
                         measuring = false;
                         Thread.interrupted();
                         finding = outcome(finding);
-                        run = run.record(finding, clock.millis(), finding != Status.SUCCESS || index == plan.steps().size() - 1);
+                        run = run.record(finding, clock.millis(), finding != Status.SUCCESS || index == plan.steps().size() - 1, evidence);
                         journal.save(run);
                         if (run.ended() != null) break;
                     }

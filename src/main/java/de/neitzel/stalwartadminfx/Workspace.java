@@ -107,7 +107,6 @@ final class Workspace {
         this.browser = browser;
         this.writes = writes;
         this.files = files;
-        checks = new CheckSession(files.directory());
         this.stage = stage;
         var stored = files.saved();
         var locale = stored == null || stored.language() == null ? initialLanguage : Locale.forLanguageTag(stored.language());
@@ -121,6 +120,7 @@ final class Workspace {
         BorderPane shell = new BorderPane(pane);
         status.setPadding(new Insets(5, 12, 5, 12));
         profiles = new ProfileNavigation(files.profiles(), language, messages, writes, this::open, vault, browser);
+        checks = new CheckSession(files.directory(),new SessionProtocolChecks(profiles.sessions()));
         shell.setBottom(new VBox(profiles, status));
         status.managedProperty().bind(status.textProperty().isNotEmpty());
         stage.setTitle("StalwartAdminFX");
@@ -313,7 +313,7 @@ final class Workspace {
         Node content = switch (name) {
             case "explorer" -> explorer();
             case "inspector" -> label("inspect.local");
-            case "operations" -> new OperationsView(checks, language, messages);
+            case "operations" -> new OperationsView(checks, language, messages, profiles.sessions()::current);
             default -> throw new IllegalArgumentException(name);
         };
         Dockable dockable = new Dockable(new DockableId(name), content);

@@ -91,6 +91,8 @@ public record CheckPlan(UUID profile, String target, Duration timeout, List<Step
     public enum Finding {
         /** The expected condition was observed. */
         SUCCESS,
+        /** The check succeeded but observed a condition requiring attention. */
+        WARNING,
         /** The check established a failure. */
         FAILED,
         /** The check could not obtain a measurement. */
@@ -107,6 +109,50 @@ public record CheckPlan(UUID profile, String target, Duration timeout, List<Step
          * @throws Exception if the measurement fails or cancellation interrupts the probe
          */
         Finding measure(Instant deadline) throws Exception;
+    }
+
+    /**
+     * Public technical evidence from a measurement. Adapters select the fields they expose;
+     * credential material, SMTP dialogue, message contents and raw errors must never be supplied.
+     * @param finding measured result
+     * @param evidence bounded, single-line display value; empty when no evidence was collected
+     */
+    public record Observation(Finding finding, String evidence) {
+        /**
+         * Sanitizes display control characters and bounds persisted output.
+         * @param finding classified result
+         * @param evidence public summary, or null for an empty summary
+         * @throws NullPointerException for a null finding
+         */
+        public Observation {
+            Objects.requireNonNull(finding);
+            evidence = evidence == null ? "" : evidence.replaceAll("[\\p{Cntrl}\\p{Cf}]", " ");
+            if (evidence.length() > 1024) evidence = evidence.substring(0,1023) + "…";
+        }
+        /**
+         * Identifies the observed condition.
+         * @return the classified outcome of this measurement
+         */
+        @Override public Finding finding() { return finding; }
+        /**
+         * Supplies an optional display value for the journal.
+         * @return the bounded, sanitized public result
+         */
+        @Override public String evidence() { return evidence; }
+    }
+
+    /** Adapter supplying a typed result with selected public technical evidence. */
+    @FunctionalInterface
+    public interface MeasuredProbe extends Probe {
+        /**
+         * Observes one configured target until the shared run deadline.
+         * @param deadline absolute deadline for resource cleanup and completion
+         * @return finding with safe evidence
+         * @throws Exception on interruption or measurement failure
+         */
+        Observation observe(Instant deadline) throws Exception;
+        /** {@inheritDoc} */
+        @Override default Finding measure(Instant deadline) throws Exception { return observe(deadline).finding(); }
     }
 
     /**
