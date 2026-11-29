@@ -18,6 +18,7 @@ import java.nio.file.*;
 import java.util.*;
 
 /** Explicit UI integration against a controlled Stalwart 1.2.1 Community file tracer. */
+@org.junit.jupiter.api.extension.ExtendWith(FixtureTrust.class)
 @FxTest
 class ControlledTelemetryIT {
     @Test
@@ -35,9 +36,6 @@ class ControlledTelemetryIT {
         var origin = URI.create(p.get("base_url").getAsString());
         assertEquals("https", origin.getScheme());
         assertEquals("127.0.0.1", origin.getHost());
-        System.setProperty("javax.net.ssl.trustStore", p.get("truststore_file").getAsString());
-        System.setProperty(
-                "javax.net.ssl.trustStorePassword", p.get("truststore_password").getAsString());
         new ServerProfiles(dir)
                 .save(
                         new ServerProfile(

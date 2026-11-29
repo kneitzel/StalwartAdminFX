@@ -23,6 +23,7 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 /** Explicit integration test against a private, loopback-only Stalwart acceptance fixture. */
+@org.junit.jupiter.api.extension.ExtendWith(FixtureTrust.class)
 @FxTest
 class ControlledProfileIT {
     @Test
@@ -38,10 +39,6 @@ class ControlledProfileIT {
         URI origin = URI.create(config.get("base_url").getAsString());
         assertEquals("127.0.0.1", origin.getHost());
         assertEquals("https", origin.getScheme());
-        System.setProperty("javax.net.ssl.trustStore", config.get("truststore_file").getAsString());
-        System.setProperty(
-                "javax.net.ssl.trustStorePassword",
-                config.get("truststore_password").getAsString());
         var catalog = new ServerProfiles(directory);
         for (var role : new String[] {"directory", "queue"}) {
             catalog.save(

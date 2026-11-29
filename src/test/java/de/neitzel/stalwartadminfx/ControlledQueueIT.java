@@ -29,6 +29,7 @@ import java.util.UUID;
  * Opt-in acceptance of a delayed internal delivery against a private, loopback-only Stalwart
  * server.
  */
+@org.junit.jupiter.api.extension.ExtendWith(FixtureTrust.class)
 @FxTest
 class ControlledQueueIT {
     @Test
@@ -49,10 +50,6 @@ class ControlledQueueIT {
         URI origin = URI.create(config.get("base_url").getAsString());
         assertEquals("https", origin.getScheme());
         assertEquals("127.0.0.1", origin.getHost());
-        System.setProperty("javax.net.ssl.trustStore", config.get("truststore_file").getAsString());
-        System.setProperty(
-                "javax.net.ssl.trustStorePassword",
-                config.get("truststore_password").getAsString());
         var profile =
                 new ServerProfile(
                         UUID.randomUUID(),

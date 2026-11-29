@@ -23,6 +23,7 @@ import java.util.*;
  * Runs the configured diagnostic plans from the Operations window against the private Stalwart
  * fixture.
  */
+@org.junit.jupiter.api.extension.ExtendWith(FixtureTrust.class)
 @FxTest
 class ControlledProtocolIT {
     @Test
@@ -38,10 +39,6 @@ class ControlledProtocolIT {
         URI origin = URI.create(config.get("base_url").getAsString());
         assertEquals("127.0.0.1", origin.getHost());
         assertEquals("https", origin.getScheme());
-        System.setProperty("javax.net.ssl.trustStore", config.get("truststore_file").getAsString());
-        System.setProperty(
-                "javax.net.ssl.trustStorePassword",
-                config.get("truststore_password").getAsString());
         UUID id = UUID.randomUUID();
         var profile =
                 new ServerProfile(
