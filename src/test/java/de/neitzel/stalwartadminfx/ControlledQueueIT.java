@@ -30,6 +30,7 @@ import java.util.UUID;
  * server.
  */
 @org.junit.jupiter.api.extension.ExtendWith(FixtureTrust.class)
+@org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "STALWART_FX_FIXTURE", matches = ".+")
 @FxTest
 class ControlledQueueIT {
     @Test

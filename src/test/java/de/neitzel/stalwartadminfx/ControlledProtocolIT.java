@@ -24,6 +24,7 @@ import java.util.*;
  * fixture.
  */
 @org.junit.jupiter.api.extension.ExtendWith(FixtureTrust.class)
+@org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "STALWART_FX_FIXTURE", matches = ".+")
 @FxTest
 class ControlledProtocolIT {
     @Test

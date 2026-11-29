@@ -233,3 +233,18 @@ Unter **Verzeichnis** stehen **Verzeichnisobjekt anlegen** und im geöffneten Ob
 Der optionale `ControlledDirectoryEditIT` bedient die Oberfläche mit einem Stalwart-1.2.1-Server auf Loopback. Er braucht `profile.json`, die geschützte Datei `directory-edit-key.json` mit eingeschränktem `token` und eine zweite Domain `alternate-write.<domain>`. Der Lauf erstellt ein eindeutig benanntes Testkonto und entfernt es nach Prüfung der zurückgegebenen ID und des Namens.
 
 Beim Anlegen eines Benutzers prüft Stalwart zusätzlich, ob der Aussteller dessen geerbte Rechte vergeben darf. Ein Schlüssel mit reinem Registry-Schreibzugriff kann deshalb trotz angekündigter Account-Create-Berechtigung ein objektbezogenes `forbidden` erhalten.
+
+
+### Schreibabnahme auf einer isolierten VM
+
+Für die wiederholbare M2-Abnahme benötigt die private 1.2.1-Community-Fixture HTTPS auf Loopback, die lokale Domain `fx.test`, ihren SMTP-Submission-Port, die Test-CA sowie die privaten Hilfsdateien `api.py` und `profile.json`. Ein Betreiberzugang richtet kurzlebige, im Manifest identifizierte Objekte ein und entfernt sie am Ende. Die Desktop-Anmeldung nutzt einen eigenen eingeschränkten Testschlüssel. Die beiden fremden Konten haben ein effektives Recht, das dieser Schlüssel beim Aktualisieren gewähren darf. Der Testschlüssel ist einem separaten Fixture-Konto zugeordnet.
+
+```sh
+python3 src/test/fixtures/m2.py "$fixture" prepare
+STALWART_FX_FIXTURE="$fixture" STALWART_M2_WRITE=1 ./mvnw \
+  "-Dmaven.repo.local=$repo" -Dtest=ControlledWriteWorkbenchIT test
+python3 src/test/fixtures/m2.py "$fixture" check
+python3 src/test/fixtures/m2.py "$fixture" cleanup
+```
+
+`prepare` erzeugt zwei neue Domains, eine lokale Gruppe, einen externen Aliasinhaber und ein externes Gruppenmitglied. Direkt nach dem Anlegen jeder Domain wartet die Fixture auf beide automatischen DKIM-Selektoren (Ed25519 und RSA) und sichert ID, Domain, Selektor und Algorithmus im privaten Manifest. Die Desktop-Prüfung wechselt die Standarddomain, überprüft deren Löschsperre und löst die zweite Domain in zwei ausdrücklich gestarteten Durchläufen auf. `check` prüft die erhaltenen Primäradressen per authentifiziertem SMTP mit `RCPT TO` und anschließendem `RSET`. `cleanup` verifiziert die Identität der zu entfernenden Testobjekte und stellt bei einem unterbrochenen Lauf die gesicherte Standarddomain wieder her. Ein zusätzlicher, verschobener oder veränderter DKIM-Schlüssel sperrt die Bereinigung. Die Oberfläche prüft die Zielmenge vor beiden Teildurchläufen. Die erzeugte private Manifestdatei gehört ausschließlich ins Fixture-Verzeichnis. Für eine weitere Abnahme nach der Bereinigung wieder bei `prepare` beginnen.
