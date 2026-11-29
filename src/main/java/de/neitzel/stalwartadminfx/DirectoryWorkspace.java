@@ -28,9 +28,12 @@ final class DirectoryWorkspace implements AutoCloseable {
     final SimpleObjectProperty<DirectoryLoad.State> state = new SimpleObjectProperty<>();
     /** Session-scoped directory row displayed in the relationship inspector. */
     final SimpleObjectProperty<DirectoryIndex.Row> selected = new SimpleObjectProperty<>();
+    /** Owns the guarded preview and execution windows for this directory. */
     final DeletionWindows deletions;
     private final ProfileSessions sessions;
     private final Consumer<String> open;
+    /** Opens the operations tool for a verified recipient domain and session. */
+    final java.util.function.BiConsumer<ProfileSessions.Context, String> diagnostic;
     private DirectoryLoad load;
     private DirectoryBrowser browser;
     private long generation;
@@ -43,13 +46,15 @@ final class DirectoryWorkspace implements AutoCloseable {
      * @param sessions guarded session service
      * @param context currently verified FX session property
      * @param messages workbench translations
+     * @param diagnostic opens a selected domain's matching check profiles
      * @param open docking command for a stable object ID
      */
     DirectoryWorkspace(
             ProfileSessions sessions,
             ReadOnlyObjectProperty<ProfileSessions.Context> context,
             Messages messages,
-            Consumer<String> open) {
+            Consumer<String> open, java.util.function.BiConsumer<ProfileSessions.Context, String> diagnostic) {
+        this.diagnostic = diagnostic;
         this.sessions = sessions;
         this.context = context;
         this.messages = messages;
@@ -207,11 +212,22 @@ final class DirectoryWorkspace implements AutoCloseable {
      */
     String queueLocation(DirectoryIndex.Row domain, DirectoryIndex.Detail detail) {
         var owner = context.get();
+        var dns = diagnosticDomain(domain, detail);
+        if (dns == null || !owner.allows("sysQueuedMessageQuery") || !owner.allows("sysQueuedMessageGet")) return null;
+        return QueueLocation.domain(owner, dns);
+    }
+
+    /**
+     * Resolves a primary DNS name or selected, verified alias against the active directory index.
+     * @param domain originating row
+     * @param detail optional selected alias detail
+     * @return canonical DNS name, or null for a stale identity, invalid row or invalid DNS name
+     */
+    String diagnosticDomain(DirectoryIndex.Row domain, DirectoryIndex.Detail detail) {
+        var owner = context.get();
         var current = state.get();
         if (owner == null
                 || owner != sessions.current()
-                || !owner.allows("sysQueuedMessageQuery")
-                || !owner.allows("sysQueuedMessageGet")
                 || current == null
                 || domain == null
                 || current.index().row(domain.key()) != domain
@@ -226,7 +242,8 @@ final class DirectoryWorkspace implements AutoCloseable {
         if (dns == null || dns.isBlank()) return null;
         try {
             var location = QueueLocation.domain(owner, dns);
-            return QueueLocation.parse(location) == null ? null : location;
+            var decoded = QueueLocation.parse(location);
+            return decoded == null ? null : decoded.value();
         } catch (IllegalArgumentException invalidDns) {
             return null;
         }

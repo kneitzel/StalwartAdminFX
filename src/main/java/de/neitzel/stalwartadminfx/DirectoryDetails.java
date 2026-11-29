@@ -16,6 +16,8 @@ final class DirectoryDetails extends VBox {
     private final Button queue = new Button();
 
 
+    /** Opens check profiles for the selected primary name or alias. */
+    private final Button checks = new Button();
     private final Button deletion = new Button();
     private DirectoryLoad.State state;
     private DirectoryIndex.Row row;
@@ -41,6 +43,12 @@ final class DirectoryDetails extends VBox {
                         (o, before, after) ->
                                 queue.setDisable(model.queueLocation(row, after) == null));
         queue.setOnAction(e -> model.openQueue(row, items.getSelectionModel().getSelectedItem()));
+        checks.setId("directoryChecks");
+        checks.managedProperty().bind(checks.visibleProperty());
+        checks.setOnAction(e -> {
+            String dns = model.diagnosticDomain(row, items.getSelectionModel().getSelectedItem());
+            if (dns != null) model.diagnostic.accept(model.context.get(), dns);
+        });
         items.setCellFactory(
                 view ->
                         new ListCell<>() {
@@ -86,7 +94,7 @@ final class DirectoryDetails extends VBox {
                             && getScene() != null)
                         model.deletions.open(owner, domain, getScene().getWindow());
                 });
-        getChildren().addAll(title, status, items, new FlowPane(8, 4, follow, queue, deletion));
+        getChildren().addAll(title, status, items, new FlowPane(8, 4, follow, queue, checks, deletion));
     }
 
     /** Assigns distinct accessibility and test IDs for the persistent inspector tool. */
@@ -96,6 +104,7 @@ final class DirectoryDetails extends VBox {
         items.setId("inspectorFields");
         follow.setId("inspectorFollow");
         queue.setId("inspectorQueue");
+        checks.setId("inspectorChecks");
     }
 
     /**
@@ -116,6 +125,8 @@ final class DirectoryDetails extends VBox {
         status.setText(progress == null ? "" : model.progress(progress));
         follow.setText(model.text("dir.follow"));
         queue.setText(model.text("dir.queue"));
+        checks.setText(model.text("queueChecks"));
+        checks.setVisible(value != null && value.kind() == DirectoryIndex.Kind.DOMAIN);
         queue.setVisible(value != null && value.kind() == DirectoryIndex.Kind.DOMAIN);
         queue.setDisable(
                 model.queueLocation(value, items.getSelectionModel().getSelectedItem()) == null);

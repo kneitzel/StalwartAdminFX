@@ -136,6 +136,68 @@ final class CheckSession {
     }
 
     /**
+     * Finds configured checks for a confirmed domain. Account-bound protocol targets also
+     * require the originating server profile. Mail checks use the recipient's envelope domain.
+     * @param owner originating server profile ID
+     * @param domain recipient domain or verified directory domain
+     * @return matching configured profiles in display order
+     */
+    CompletionStage<List<Profile>> forDomain(UUID owner, String domain) {
+        return submit(() -> configured().values().stream()
+                .filter(profile -> relatesTo(profile, owner, domain)).toList());
+    }
+
+    /**
+     * Matches a single configured measurement without making a connection or inspecting history.
+     * @param profile current check configuration
+     * @param owner originating server profile
+     * @param domain exact DNS domain of the directory object or queue recipient
+     * @return whether the operator may inspect this measurement for the domain
+     */
+    static boolean relatesTo(Profile profile, UUID owner, String domain) {
+        String expected = normalized(domain);
+        if (expected.isEmpty()) return false;
+        if (profile.mail() != null) {
+            return expected.equals(normalized(recipientDomain(profile.mail().recipient().address())));
+        }
+        var target = profile.protocol();
+        if (target == null || target.serverProfile() != null && !owner.equals(target.serverProfile())) return false;
+        if (target.method() == ProtocolTarget.Method.MX_DELIVERY)
+            return expected.equals(normalized(recipientDomain(target.recipient())));
+        String host = normalized(target.host());
+        return switch (target.method()) {
+            case DNS_DMARC -> host.equals("_dmarc." + expected);
+            case DNS_DKIM -> host.endsWith("._domainkey." + expected);
+            default -> host.equals(expected);
+        };
+    }
+
+    /**
+     * Extracts the domain of one envelope address from a previously selected row.
+     * @param address recipient address or null if missing
+     * @return domain or an empty string for an incomplete address
+     */
+    static String recipientDomain(String address) {
+        int at = address == null ? -1 : address.lastIndexOf('@');
+        return at < 1 ? "" : address.substring(at + 1);
+    }
+
+    /**
+     * Compares absolute and relative DNS names case-insensitively and accepts internationalized domains.
+     * @param name DNS name
+     * @return canonical ASCII representation or an empty string for malformed input
+     */
+    private static String normalized(String name) {
+        if (name == null || name.isEmpty()) return "";
+        String bare = name.endsWith(".") ? name.substring(0, name.length() - 1) : name;
+        try {
+            return java.net.IDN.toASCII(bare).toLowerCase(java.util.Locale.ROOT);
+        } catch (IllegalArgumentException invalid) {
+            return "";
+        }
+    }
+
+    /**
      * Reads retained runs for a selected profile without creating a journal for an unused workspace.
      * @param profile selected profile ID
      * @return all selectable profiles, matching runs and confirmed policy

@@ -63,6 +63,11 @@ class ControlledReadWorkbenchIT {
                                 origin,
                                 ServerProfile.Method.API_KEY,
                                 ""));
+        var targetId = UUID.randomUUID();
+        var target = new de.neitzel.stalwartadminfx.checks.protocol.ProtocolTarget(targetId, "MX check", "mx",
+                de.neitzel.stalwartadminfx.checks.protocol.ProtocolTarget.Method.DNS_MX, domain,
+                53, "127.0.0.1", null, null, 2, 10);
+        de.neitzel.stalwartadminfx.checks.protocol.ProtocolTargets.save(path, java.util.List.of(target));
         var stage = fx.call(Stage::new);
         var workspace =
                 fx.call(
@@ -157,6 +162,8 @@ class ControlledReadWorkbenchIT {
                         assertNotNull(link, "Domain editor must offer the recipient queue");
                         link.fire();
                     });
+            fx.run(() -> ((Button) directoryContent.lookup("#directoryChecks")).fire());
+            fx.await("domain selects the matching target", () -> selectedCheck(workspace, targetId));
             var queueKey = new DockableId(QueueLocation.domain(owner, domain));
             fx.await(
                     "scoped queue contains the fixture delivery",
@@ -255,8 +262,24 @@ class ControlledReadWorkbenchIT {
                                         .anyMatch(
                                                 g -> domainEditor.equals(g.selectedDockableId())));
                     });
+            fx.run(() -> {
+                var tab = docking.findDockable(messageKey).orElseThrow().getContent();
+                var picker = (ComboBox<?>) docking.findDockable(new DockableId("operations"))
+                        .orElseThrow().getContent().lookup("#check-profile");
+                picker.getSelectionModel().selectFirst();
+                assertFalse(selectedCheck(workspace, targetId));
+                ((Button) tab.lookup("#queueChecks")).fire();
+            });
+            fx.await("recipient selects the matching target", () -> selectedCheck(workspace, targetId));
         } finally {
             fx.run(stage::hide);
         }
+    }
+    /** Reads the target selected in the actual docked operations panel. */
+    private static boolean selectedCheck(Workspace workspace, UUID id) {
+        var dock = workspace.docking().findDockable(new DockableId("operations"));
+        if (dock.isEmpty()) return false;
+        var picker = (ComboBox<?>) dock.get().getContent().lookup("#check-profile");
+        return picker != null && picker.getValue() instanceof CheckSession.Profile profile && id.equals(profile.id());
     }
 }

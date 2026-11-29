@@ -66,6 +66,7 @@ final class Workspace {
     private final DockingManager docking;
     private final ProfileSessions.Browser browser;
     private final ProfileNavigation profiles;
+    private long diagnosticRequest;
     private String theme;
     private boolean preserveInvalidLayout;
 
@@ -119,7 +120,7 @@ final class Workspace {
         DockPane pane = FXMLLoader.load(Workspace.class.getResource("Workspace.fxml"));
         BorderPane shell = new BorderPane(pane);
         status.setPadding(new Insets(5, 12, 5, 12));
-        profiles = new ProfileNavigation(files.profiles(), language, messages, writes, this::open, vault, browser);
+        profiles = new ProfileNavigation(files.profiles(), language, messages, writes, this::open, this::openChecks, vault, browser);
         checks = new CheckSession(files.directory(),new SessionProtocolChecks(profiles.sessions()));
         shell.setBottom(new VBox(profiles, status));
         status.managedProperty().bind(status.textProperty().isNotEmpty());
@@ -266,6 +267,38 @@ final class Workspace {
     private void open(String name) {
         report(docking.open(new DockableId(name), () -> create(name),
                 DockTarget.area(WorkspaceFiles.NOTES.contains(name) || ProfileNavigation.recognizes(name) ? "editors" : name.equals("telemetry") ? "operations" : name)));
+    }
+
+    /**
+     * Opens the matching check history or asks which configured target to inspect when several
+     * match. Opening a history never starts a measurement.
+     * @param owner authenticated session that supplied the originating row
+     * @param domain verified recipient or directory DNS name
+     */
+    private void openChecks(ProfileSessions.Context owner, String domain) {
+        if (owner == null || owner != profiles.sessions().current()) return;
+        long request = ++diagnosticRequest;
+        checks.forDomain(owner.profile().id(), domain).whenComplete((matches, failure) ->
+                javafx.application.Platform.runLater(() -> {
+                    if (request != diagnosticRequest || owner != profiles.sessions().current()) return;
+                    if (failure != null) { showStatus(messages.text("check.error")); return; }
+                    if (matches.isEmpty()) { showStatus(messages.text("check.noMatch", domain)); return; }
+                    var chosen = matches.getFirst();
+                    if (matches.size() > 1) {
+                        var options = new java.util.LinkedHashMap<String, CheckSession.Profile>();
+                        for (var match : matches) options.put(match.name() + " · " + match.id(), match);
+                        var dialog = new javafx.scene.control.ChoiceDialog<>(options.keySet().iterator().next(), options.keySet());
+                        dialog.initOwner(stage);
+                        dialog.setTitle(messages.text("queueChecks"));
+                        dialog.setHeaderText(messages.text("check.chooseMatch", domain));
+                        var selection = dialog.showAndWait();
+                        if (selection.isEmpty() || request != diagnosticRequest || owner != profiles.sessions().current()) return;
+                        chosen = options.get(selection.get());
+                    }
+                    open("operations");
+                    var panel = docking.findDockable(new DockableId("operations"));
+                    if (panel.isPresent()) ((OperationsView) panel.get().getContent()).selectTarget(chosen.id());
+                }));
     }
 
     /**

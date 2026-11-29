@@ -59,6 +59,8 @@ final class QueuePanel implements AutoCloseable {
 
     /** Opens the directory with the identity that supplied the selected recipient. */
     private final BiConsumer<ProfileSessions.Context, String> showDomain;
+    /** Opens check profiles matching a verified envelope domain. */
+    private final BiConsumer<ProfileSessions.Context, String> diagnostic;
 
     private final ViewModelContext models = new ViewModelContext();
     private final LoadedView view;
@@ -94,6 +96,7 @@ final class QueuePanel implements AutoCloseable {
      * @param dependencies dependency provider shared with the workbench
      * @param open opens or focuses a canonical message editor
      * @param events opens passive observations for a queue ID and its known insertion time
+     * @param diagnostic opens matching checks for the verified recipient domain
      * @param showDomain opens a directory domain for a recipient and its verified session
      */
     QueuePanel(
@@ -104,7 +107,9 @@ final class QueuePanel implements AutoCloseable {
             Messages messages,
             ViewDependencies dependencies,
             Consumer<String> open, java.util.function.BiConsumer<String,Instant> events,
-            BiConsumer<ProfileSessions.Context, String> showDomain) {
+            BiConsumer<ProfileSessions.Context, String> showDomain,
+            BiConsumer<ProfileSessions.Context, String> diagnostic) {
+        this.diagnostic = diagnostic;
         this.location = location;
         this.context = context;
         this.sessions = sessions;
@@ -284,7 +289,20 @@ final class QueuePanel implements AutoCloseable {
                                 },
                                 context,
                                 recipientTable.getSelectionModel().selectedItemProperty()));
-        root.getChildren().addAll(recipientTable, directory);
+        var checks = new Button();
+        bindButton(checks, "queueChecks", () -> {
+            var owner = currentOwner();
+            var selected = recipientTable.getSelectionModel().getSelectedItem();
+            if (owner != null && selected != null) {
+                String domain = CheckSession.recipientDomain(selected.getKey());
+                if (!domain.isEmpty()) diagnostic.accept(owner, domain);
+            }
+        });
+        checks.disableProperty().bind(Bindings.createBooleanBinding(() -> {
+            var selected = recipientTable.getSelectionModel().getSelectedItem();
+            return currentOwner() == null || selected == null || CheckSession.recipientDomain(selected.getKey()).isEmpty();
+        }, context, recipientTable.getSelectionModel().selectedItemProperty()));
+        root.getChildren().addAll(recipientTable, new javafx.scene.layout.FlowPane(8, 4, directory, checks));
         VBox.setVgrow(recipientTable, Priority.ALWAYS);
     }
 

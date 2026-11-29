@@ -80,6 +80,7 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
      * @param messages workbench translation bundle
      * @param writes serial background writer
      * @param open opens or activates a scoped dockable ID on the FX thread
+     * @param diagnostic opens checks for an authenticated recipient domain
      * @param vault operating system storage for opted-in credentials
      * @param browser launcher for interactive sign-in
      */
@@ -89,6 +90,7 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
             Messages messages,
             Executor writes,
             Consumer<String> open,
+            java.util.function.BiConsumer<ProfileSessions.Context, String> diagnostic,
             CredentialVault vault,
             ProfileSessions.Browser browser) {
         this.catalog = catalog;
@@ -96,7 +98,7 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
         this.language = language;
         this.writes = writes;
         sessions = new ProfileSessions(vault, browser, this::sessionChanged);
-        directory = new DirectoryWorkspace(sessions, context, messages, open);
+        directory = new DirectoryWorkspace(sessions, context, messages, open, diagnostic);
         profiles.setId("serverProfiles");
         profiles.accessibleTextProperty().bind(messages.observable("profile.choose"));
         profiles.promptTextProperty().bind(messages.observable("profile.choose"));
@@ -354,7 +356,7 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
      */
     Dockable queue(String id, QueueLocation location, de.neitzel.fx.view.ViewDependencies dependencies,
                    Consumer<String> open, java.util.function.BiConsumer<String,java.time.Instant> events) {
-        return new QueuePanel(location, context, sessions, language, messages, dependencies, open, events, directory::showRecipientDomain).dockable(id);
+        return new QueuePanel(location, context, sessions, language, messages, dependencies, open, events, directory::showRecipientDomain, directory.diagnostic).dockable(id);
     }
 
     /**

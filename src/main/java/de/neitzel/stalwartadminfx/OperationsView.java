@@ -212,6 +212,16 @@ final class OperationsView extends VBox implements AutoCloseable {
     }
 
     /**
+     * Selects a matching profile from a directory or queue link without starting a measurement.
+     * @param id configured check profile to display, including when the first catalog read is pending
+     */
+    void selectTarget(UUID id) {
+        var choice = profiles.getItems().stream().filter(profile -> profile.id().equals(id)).findFirst();
+        if (choice.isPresent()) profiles.setValue(choice.get());
+        else switchProfile(id);
+    }
+
+    /**
      * Applies a committed or restored setting without issuing another retention command.
      * @param value confirmed days to display
      */
