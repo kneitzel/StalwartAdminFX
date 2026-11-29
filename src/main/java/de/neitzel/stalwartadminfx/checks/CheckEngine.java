@@ -50,6 +50,7 @@ public final class CheckEngine implements AutoCloseable {
     }
 
     private final Map<UUID, CheckRun> pending = new HashMap<>();
+    private final String measurementId;
     private final Clock clock;
     private final CheckHistory journal;
     private final Map<UUID, Execution> active = new HashMap<>();
@@ -65,6 +66,19 @@ public final class CheckEngine implements AutoCloseable {
      * @throws NullPointerException if the directory or clock is null
      */
     public CheckEngine(Path directory, Clock clock) throws IOException {
+        this(directory,clock,null);
+    }
+
+    /** Opens a single-writer journal under the named physical or virtual runner point.
+     * @param directory local journal directory
+     * @param clock UTC clock used for timing
+     * @param measurementId public monitoring label, or null for desktop checks
+     * @throws IOException if the journal cannot be recovered or is already owned
+     * @throws IllegalArgumentException for an invalid measurement point label
+     * @throws NullPointerException when clock or directory is absent */
+    public CheckEngine(Path directory, Clock clock, String measurementId) throws IOException {
+        if (measurementId!=null && !measurementId.matches("[a-z][a-z0-9-]{0,63}")) throw new IllegalArgumentException("Invalid point ID");
+        this.measurementId=measurementId;
         this.clock = Objects.requireNonNull(clock);
         journal = new CheckHistory(directory);
         try { journal.recover(clock.millis()); }
@@ -90,7 +104,7 @@ public final class CheckEngine implements AutoCloseable {
         flushPending();
         long now = clock.millis();
         var run = new CheckRun(UUID.randomUUID(), plan.profile(), plan.target(), Objects.requireNonNull(source),
-                now, Math.addExact(now, plan.timeout().toMillis()), null, Status.RUNNING, List.of());
+                now, Math.addExact(now, plan.timeout().toMillis()), null, Status.RUNNING, List.of(),measurementId);
         journal.save(run);
         var execution = new Execution(run, plan);
         active.put(run.id(), execution);
@@ -113,6 +127,12 @@ public final class CheckEngine implements AutoCloseable {
         journal.prune(clock.millis(), null, 0);
         return journal.runs();
     }
+
+    /** Reads committed checkpoints from another process without opening a writer.
+     * @param directory dedicated journal directory, including an absent first-run directory
+     * @return immutable newest-first history as of the last atomic file replacement
+     * @throws IOException if the checkpoint cannot be read or decoded */
+    public static List<CheckRun> snapshot(Path directory) throws IOException { return CheckHistory.snapshot(directory); }
 
     /**
      * Reads the current retention setting.

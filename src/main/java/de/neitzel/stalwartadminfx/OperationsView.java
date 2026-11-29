@@ -306,12 +306,13 @@ final class OperationsView extends VBox implements AutoCloseable {
     /** Describes the selected run and its observed phases, including the latest successful measurement. */
     private void showDetails() {
         var run = runs.getSelectionModel().getSelectedItem();
-        cancel.setDisable(run == null || run.status() != CheckRun.Status.RUNNING);
+        cancel.setDisable(run == null || run.measurementId()!=null || run.status() != CheckRun.Status.RUNNING);
         if (run == null) { details.setText(messages.text("check.empty")); return; }
         String success = run.lastSuccess().map(phase -> alias(phase.name()) + " · " +
                 messages.text("check.point." + phase.point())).orElse(messages.text("check.none"));
         var text = new StringBuilder(messages.text("check.last", success));
         text.append('\n').append(messages.text("check.identity", run.id().toString(), run.profile().toString()));
+        if (run.measurementId()!=null) text.append('\n').append(messages.text("check.runner",run.measurementId()));
         text.append('\n').append(messages.text("check.interval", time(run.started()), time(run.deadline()),
                 messages.text("check.source." + run.source())));
         for (var phase : run.steps()) {

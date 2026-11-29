@@ -143,16 +143,15 @@ final class CheckSession {
     CompletionStage<History> read(UUID profile) {
         return submit(() -> {
             var profiles = new LinkedHashMap<>(configured());
-            if (engine == null && Files.notExists(directory.resolve("history.json"))) {
-                return new History(List.copyOf(profiles.values()), List.of(), 30);
-            }
-            var active = engine();
-            var all = active.history();
+            var all = new java.util.ArrayList<>(CheckEngine.snapshot(workspace.resolve("runner/checks")));
+            var active = engine == null && Files.notExists(directory.resolve("history.json")) ? null : engine();
+            if (active!=null) all.addAll(active.history());
+            all.sort(java.util.Comparator.comparingLong(CheckRun::started).reversed().thenComparing(CheckRun::id));
             for (var run : all) {
                 profiles.putIfAbsent(run.profile(), new Profile(run.profile(), null, run.target(), null));
             }
             return new History(List.copyOf(profiles.values()), all.stream().filter(run -> run.profile().equals(profile)).toList(),
-                    active.retentionDays(profile));
+                    active==null?30:active.retentionDays(profile));
         });
     }
 

@@ -116,4 +116,43 @@
             </plugin>
         </plugins>
     </build>
+    <profiles>
+        <profile>
+            <id>runner</id>
+            <build><plugins>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-jar-plugin</artifactId>
+                    <version>3.4.1</version>
+                    <executions><execution>
+                        <id>runner-launcher</id>
+                        <goals><goal>jar</goal></goals>
+                        <configuration>
+                            <classifier>runner</classifier>
+                            <archive><manifest>
+                                <mainClass>de.neitzel.stalwartadminfx.RunnerMain</mainClass>
+                                <addClasspath>true</addClasspath>
+                                <useUniqueVersions>false</useUniqueVersions>
+                                <classpathPrefix>runner-lib/</classpathPrefix>
+                            </manifest></archive>
+                        </configuration>
+                    </execution></executions>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-dependency-plugin</artifactId>
+                    <version>3.11.0</version>
+                    <executions><execution>
+                        <id>runner-runtime</id>
+                        <phase>package</phase>
+                        <goals><goal>copy-dependencies</goal></goals>
+                        <configuration>
+                            <includeScope>runtime</includeScope>
+                            <outputDirectory>${project.build.directory}/runner-lib</outputDirectory>
+                        </configuration>
+                    </execution></executions>
+                </plugin>
+            </plugins></build>
+        </profile>
+    </profiles>
 </project>

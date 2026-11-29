@@ -43,11 +43,7 @@ final class CheckHistory implements AutoCloseable {
         lock = FileChannel.open(directory.resolve("history.lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
         try {
             if (lock.tryLock() == null) throw new IOException("Check history is in use");
-            try { data = gson.fromJson(Files.readString(file), Data.class); }
-            catch (NoSuchFileException absent) { data = new Data(1, Map.of(), Map.of()); }
-            if (data == null || data.version() != 1 || data.runs() == null || data.retention() == null) {
-                throw new IOException("Invalid check history");
-            }
+            data = read(file);
         } catch (OverlappingFileLockException inUse) {
             lock.close();
             throw new IOException("Check history is in use", inUse);
@@ -60,13 +56,42 @@ final class CheckHistory implements AutoCloseable {
         }
     }
 
+    /** Reads one atomically published checkpoint without acquiring a writer lock.
+     * @param file journal path
+     * @return validated data or an empty journal when absent
+     * @throws IOException if reading or decoding fails */
+    private static Data read(Path file) throws IOException {
+        try {
+            var data=new Gson().fromJson(Files.readString(file),Data.class);
+            if(data==null || data.version()!=1 || data.runs()==null || data.retention()==null)
+                throw new IOException("Invalid check history");
+            return data;
+        } catch (NoSuchFileException missing) { return new Data(1,Map.of(),Map.of()); }
+        catch (RuntimeException malformed) { throw new IOException("Invalid check history",malformed); }
+    }
+
+    /** Reads committed checkpoints while the runner keeps exclusive writer ownership.
+     * @param directory journal directory
+     * @return immutable newest-first checkpoints
+     * @throws IOException when the on-disk snapshot is invalid */
+    static List<CheckRun> snapshot(Path directory) throws IOException {
+        return ordered(read(directory.resolve("history.json")));
+    }
+
+    /** Lists an immutable snapshot in history display order.
+     * @param data validated journal state
+     * @return newest runs first with stable ID ordering for ties */
+    private static List<CheckRun> ordered(Data data) {
+        return data.runs().values().stream().sorted(Comparator.comparingLong(CheckRun::started).reversed()
+                .thenComparing(CheckRun::id)).toList();
+    }
+
     /**
      * Returns an immutable, newest-first view of the committed history.
      * @return committed checkpoints sorted by start and ID
      */
     List<CheckRun> runs() {
-        return data.runs().values().stream().sorted(Comparator.comparingLong(CheckRun::started).reversed()
-                .thenComparing(CheckRun::id)).toList();
+        return ordered(data);
     }
 
     /**
