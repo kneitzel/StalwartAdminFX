@@ -34,6 +34,7 @@ final class DirectoryWorkspace implements AutoCloseable {
     private final Consumer<String> open;
     /** Opens the operations tool for a verified recipient domain and session. */
     final java.util.function.BiConsumer<ProfileSessions.Context, String> diagnostic;
+    private final java.util.Map<String,DomainSetupWindow> setups = new java.util.HashMap<>();
     private DirectoryLoad load;
     private DirectoryBrowser browser;
     private long generation;
@@ -68,6 +69,7 @@ final class DirectoryWorkspace implements AutoCloseable {
      * login.
      */
     private void reset() {
+        closeSetups();
         deletions.lock();
         generation++;
         if (load != null) load.cancel();
@@ -143,6 +145,28 @@ final class DirectoryWorkspace implements AutoCloseable {
         }
         new DirectoryEditDialog(this, sessions, index, row, parent);
     }
+
+    /** Opens or resumes the guided setup for the exact confirmed primary domain.
+     * @param owner originating identity
+     * @param id domain ID from the verified result or index
+     * @param name confirmed primary DNS name
+     * @param parent parent workbench window
+     */
+    void setup(ProfileSessions.Context owner,String id,String name,javafx.stage.Window parent){
+        if (owner == null || owner != sessions.current() || owner != context.get() ||
+                !owner.allows("sysDomainGet") || name == null || name.isBlank()) return;
+        var previous=setups.get(id);
+        if(previous!=null && !previous.represents(name)){
+            setups.remove(id);
+            previous.close();
+        }
+        var panel=setups.computeIfAbsent(id,k->new DomainSetupWindow(this,sessions,owner,id,name,parent,()->{
+            if(owner==sessions.current())open.accept(DirectoryLocation.object(owner,"d:"+id));
+        }));panel.show();
+    }
+
+    /** Clears domain setup selection and measurements when leaving the originating identity. */
+    private void closeSetups(){setups.values().forEach(DomainSetupWindow::close);setups.clear();}
 
     /** Reloads all permitted collections against the currently active identity. */
     void reload() {
@@ -469,6 +493,7 @@ final class DirectoryWorkspace implements AutoCloseable {
     /** Disposes the load and disconnects session notifications. */
     @Override
     public void close() {
+        closeSetups();
         deletions.close();
         context.removeListener(switchOwner);
         generation++;

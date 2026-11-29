@@ -125,7 +125,10 @@ final class ListenerCheck {
                                 + expiry
                                 + " · "
                                 + days
-                                + " d";
+                                + " d · leaf "
+                                + leaf.getNotAfter().toInstant()
+                                + " · SHA-256 "
+                                + java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(leaf.getEncoded()));
                 if (implicit && method != ProtocolTarget.Method.TLS && !greeting(tls, smtp))
                     return new Observation(FAILED, "greeting · " + evidence);
                 return new Observation(days < target.warningDays() ? WARNING : SUCCESS, evidence);

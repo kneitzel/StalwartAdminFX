@@ -1,0 +1,339 @@
+package de.neitzel.stalwartadminfx;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.google.gson.*;
+
+import de.neitzel.fx.docking.DockableId;
+import de.neitzel.fx.test.*;
+import de.neitzel.net.jmap.core.*;
+import de.neitzel.net.jmap.stalwart.directory.*;
+import de.neitzel.net.jmap.stalwart.management.*;
+
+import javafx.scene.Parent;
+import javafx.scene.control.*;
+import javafx.stage.*;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+import org.xbill.DNS.*;
+import org.xbill.DNS.Record;
+
+import java.io.*;
+import java.net.*;
+import java.nio.file.*;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Real opt-in JavaFX operator workflow against a private Stalwart server and loopback DNS resolver.
+ */
+@FxTest
+@ExtendWith(FixtureTrust.class)
+@EnabledIfEnvironmentVariable(named = "STALWART_FX_FIXTURE", matches = ".+")
+@EnabledIfEnvironmentVariable(named = "STALWART_DOMAIN_SETUP_WRITE", matches = "1")
+class ControlledDomainSetupIT {
+    @Test
+    void createsDomainMeasuresWrongThenCorrectedRecordsAndReturnsToSelectedStep(
+            FxFixture fx, @TempDir Path tmp) throws Exception {
+        var fixture = Path.of(System.getenv("STALWART_FX_FIXTURE"));
+        var config =
+                JsonParser.parseString(Files.readString(fixture.resolve("profile.json")))
+                        .getAsJsonObject();
+        var key =
+                JsonParser.parseString(Files.readString(fixture.resolve("domain-setup-key.json")))
+                        .getAsJsonObject();
+        var origin = URI.create(config.get("base_url").getAsString());
+        assertEquals("127.0.0.1", origin.getHost());
+        assertEquals("https", origin.getScheme());
+        assertEquals("fx.test", config.get("domain").getAsString());
+        var name = "check29-" + UUID.randomUUID().toString().substring(0, 12) + ".fx.test";
+        new ServerProfiles(tmp)
+                .save(
+                        new ServerProfile(
+                                UUID.randomUUID(),
+                                "Domain setup fixture",
+                                "local",
+                                origin,
+                                ServerProfile.Method.API_KEY,
+                                ""));
+        var stage = fx.call(Stage::new);
+        var app =
+                fx.call(
+                        () -> {
+                            var w = new Workspace(stage, new WorkspaceFiles(tmp), Locale.ENGLISH);
+                            stage.show();
+                            ((PasswordField) stage.getScene().lookup("#profileKey"))
+                                    .setText(key.get("token").getAsString());
+                            click(stage.getScene().getRoot(), "profileConnect");
+                            return w;
+                        });
+        String id = null;
+        try (var dns = new TestDns()) {
+            fx.await("limited user connected", () -> app.sessions().current() != null);
+            assertFalse(app.sessions().current().allows("sysTaskGet"));
+            fx.run(() -> click(stage.getScene().getRoot(), "openDirectory"));
+            fx.await(
+                    "domain collection",
+                    () ->
+                            stage.getScene().lookup("#directoryProgress") instanceof Label l
+                                    && l.getText().contains("Loaded"));
+            fx.run(() -> click(stage.getScene().getRoot(), "directoryCreate"));
+            var create = fx.call(() -> window("editStage"));
+            fx.run(
+                    () -> {
+                        ((TextField) create.lookup("#editValue")).setText(name);
+                        click(create, "editStage");
+                        click(create, "editApply");
+                    });
+            fx.await(
+                    "domain independently confirmed",
+                    () -> create.lookup("#editSetup").isVisible());
+            id =
+                    fx.call(
+                            () ->
+                                    ((DirectoryPlan.Line)
+                                                    ((ListView<?>) create.lookup("#editPreview"))
+                                                            .getItems()
+                                                            .getFirst())
+                                            .resultId());
+            final String domainId = id;
+            fx.run(() -> click(create, "editSetup"));
+            var setup = fx.call(() -> window("setupSteps"));
+            fx.await(
+                    "generated server zone",
+                    () -> items(setup).stream().anyMatch(r -> r.key().equals(name + ". MX")));
+            var end = Instant.now().plusSeconds(90);
+            while (!fx.call(
+                            () ->
+                                    items(setup).stream()
+                                                    .anyMatch(r -> r.key().contains("._domainkey."))
+                                            && ((TextArea) setup.lookup("#setupRegistry"))
+                                                    .getText()
+                                                    .contains("active"))
+                    && Instant.now().isBefore(end)) {
+                Thread.sleep(1000);
+                fx.run(() -> click(setup, "setupLoad"));
+            }
+            fx.await(
+                    "active DKIM and unavailable ACME",
+                    () -> {
+                        String s = ((TextArea) setup.lookup("#setupRegistry")).getText();
+                        return s.contains("active") && s.contains("ACME · Permission missing");
+                    });
+            fx.run(
+                    () -> {
+                        field(setup, "setupResolver", "127.0.0.1");
+                        field(setup, "setupDnsPort", Integer.toString(dns.socket.getLocalPort()));
+                        field(setup, "setupTlsHost", "localhost");
+                        field(setup, "setupTlsPort", Integer.toString(origin.getPort()));
+                        field(setup, "setupTlsAddress", "127.0.0.1");
+                        field(setup, "setupDays", "120");
+                    });
+            var mx =
+                    fx.call(
+                            () ->
+                                    items(setup).stream()
+                                            .filter(r -> r.key().equals(name + ". MX"))
+                                            .findFirst()
+                                            .orElseThrow());
+            var dkim =
+                    fx.call(
+                            () ->
+                                    items(setup).stream()
+                                            .filter(r -> r.key().contains("._domainkey."))
+                                            .findFirst()
+                                            .orElseThrow());
+            for (var record : List.of(mx, dkim)) {
+                perform(fx, setup, record.key(), "setup.DIFFERENT");
+                dns.answers.put(record.key(), record.records().expected());
+                var good = perform(fx, setup, record.key(), "setup.MATCH");
+                assertTrue(good.source().contains("127.0.0.1"));
+                assertNotNull(good.time());
+            }
+            var tls = perform(fx, setup, "TLS", "setup.WARNING");
+            assertTrue(tls.actual().contains("PKIX"));
+            assertTrue(tls.actual().matches(".*SHA-256 [0-9a-f]{64}.*"));
+            fx.run(() -> click(setup, "setupBack"));
+            var editorId =
+                    new DockableId(
+                            DirectoryLocation.object(app.sessions().current(), "d:" + domainId));
+            fx.await(
+                    "confirmed domain dockable",
+                    () -> app.docking().findDockable(editorId).isPresent());
+            var detail =
+                    fx.call(
+                            () ->
+                                    (Parent)
+                                            app.docking()
+                                                    .findDockable(editorId)
+                                                    .orElseThrow()
+                                                    .getContent());
+            fx.run(() -> click(detail, "directorySetup"));
+            assertSame(setup, fx.call(() -> window("setupSteps")));
+            assertEquals(
+                    "TLS",
+                    fx.call(
+                            () ->
+                                    ((DomainSetupWindow.Row)
+                                                    ((ListView<?>) setup.lookup("#setupSteps"))
+                                                            .getSelectionModel()
+                                                            .getSelectedItem())
+                                            .key()));
+        } finally {
+            try {
+                if (id != null) cleanup(app.sessions().current(), id, name);
+            } finally {
+                fx.run(stage::hide);
+            }
+        }
+    }
+
+    private static void cleanup(ProfileSessions.Context owner, String id, String name) {
+        var dir =
+                new StalwartDirectory(
+                        owner.client(), owner.session(), owner.accountId(), owner.schema());
+        var observed =
+                dir.domains()
+                        .get(List.of(id))
+                        .result()
+                        .toCompletableFuture()
+                        .join()
+                        .objects()
+                        .get(id);
+        assertNotNull(observed);
+        assertEquals(name, observed.name());
+        var writer =
+                new RegistryWriter(
+                        owner.client(),
+                        owner.session(),
+                        owner.accountId(),
+                        owner.scopes(),
+                        owner.info(),
+                        owner.schema());
+        var ids =
+                dir.dkimSignatures()
+                        .query(new JmapQuery(64).filter(Map.of("domainId", id)))
+                        .result()
+                        .toCompletableFuture()
+                        .join();
+        assertEquals(JmapReadResult.Status.COMPLETE, ids.status());
+        for (var key :
+                dir.dkimSignatures()
+                        .get(ids.ids())
+                        .result()
+                        .toCompletableFuture()
+                        .join()
+                        .objects()
+                        .values()) {
+            assertEquals(id, key.domain().id());
+            assertEquals(
+                    RegistryWriteResult.Status.APPLIED,
+                    writer.destroy(RegistryWriter.Kind.DKIM, key.id()).join().status());
+        }
+        assertEquals(
+                RegistryWriteResult.Status.APPLIED,
+                writer.destroy(RegistryWriter.Kind.DOMAIN, id).join().status());
+    }
+
+    private static void click(Parent root, String id) {
+        ((Button) root.lookup("#" + id)).fire();
+    }
+
+    private static void field(Parent root, String id, String value) {
+        ((TextField) root.lookup("#" + id)).setText(value);
+    }
+
+    private static Parent window(String id) {
+        return Window.getWindows().stream()
+                .filter(Window::isShowing)
+                .map(w -> w.getScene().getRoot())
+                .filter(p -> p.lookup("#" + id) != null)
+                .findFirst()
+                .orElseThrow();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<DomainSetupWindow.Row> items(Parent p) {
+        return ((ListView<DomainSetupWindow.Row>) p.lookup("#setupSteps")).getItems();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static DomainSetupWindow.Row perform(
+            FxFixture fx, Parent p, String key, String expected) throws Exception {
+        fx.run(
+                () -> {
+                    var list = (ListView<DomainSetupWindow.Row>) p.lookup("#setupSteps");
+                    list.getSelectionModel()
+                            .select(
+                                    items(p).stream()
+                                            .filter(r -> r.key().equals(key))
+                                            .findFirst()
+                                            .orElseThrow());
+                    click(p, "setupRunOne");
+                });
+        fx.await(
+                key + " " + expected,
+                () ->
+                        items(p).stream()
+                                .anyMatch(
+                                        s -> s.key().equals(key) && s.outcome().equals(expected)));
+        return fx.call(
+                () -> items(p).stream().filter(r -> r.key().equals(key)).findFirst().orElseThrow());
+    }
+
+    private static final class TestDns implements AutoCloseable {
+        final DatagramSocket socket;
+        final Map<String, List<String>> answers = new ConcurrentHashMap<>();
+
+        TestDns() throws IOException {
+            socket = new DatagramSocket(0, InetAddress.ofLiteral("127.0.0.1"));
+            Thread.startVirtualThread(
+                    () -> {
+                        while (!socket.isClosed())
+                            try {
+                                var packet = new DatagramPacket(new byte[4096], 4096);
+                                socket.receive(packet);
+                                var query =
+                                        new Message(
+                                                Arrays.copyOf(
+                                                        packet.getData(), packet.getLength()));
+                                var q = query.getQuestion();
+                                var answer = new Message(query.getHeader().getID());
+                                answer.getHeader().setFlag(Flags.QR);
+                                answer.addRecord(q, Section.QUESTION);
+                                var values =
+                                        answers.getOrDefault(
+                                                q.getName() + " " + Type.string(q.getType()),
+                                                q.getType() == Type.MX
+                                                        ? List.of("99 wrong.fx.test.")
+                                                        : List.of("\"incorrect\""));
+                                for (var value : values)
+                                    answer.addRecord(
+                                            Record.fromString(
+                                                    q.getName(),
+                                                    q.getType(),
+                                                    DClass.IN,
+                                                    60,
+                                                    value,
+                                                    Name.root),
+                                            Section.ANSWER);
+                                var out = answer.toWire();
+                                socket.send(
+                                        new DatagramPacket(
+                                                out, out.length, packet.getSocketAddress()));
+                            } catch (IOException closed) {
+                                if (!socket.isClosed()) throw new UncheckedIOException(closed);
+                            }
+                    });
+        }
+
+        @Override
+        public void close() {
+            socket.close();
+        }
+    }
+}

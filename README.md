@@ -261,3 +261,35 @@ removes that account after checking the returned ID and name.
 The server additionally requires the creating identity to be able to grant the
 permissions inherited by a new user. A token limited to registry CRUD can
 therefore receive a per-object `forbidden` even when account creation is advertised.
+
+### Domain-Einrichtung und DNS-Abgleich
+
+**Domain-Einrichtung** im Domaineditor bzw. Inspektor öffnet die Prüfschritte für genau diese
+Domain. Nach dem Anlegen führt dieselbe Schaltfläche unmittelbar vom bestätigten
+Ergebnis dorthin. Bei mehreren Ergebnissen zuerst die gewünschte bestätigte Domain markieren.
+**Zur Domain zurückkehren** öffnet den Domaineditor. Die Einrichtung behält beim erneuten
+Öffnen innerhalb dieser Profilsitzung den gewählten Schritt und dessen letzten Messwert.
+
+Die Sollwerte stammen aus Stalwarts generierter Ansicht `x:Domain.dnsZoneFile`. Der Desktop
+vergleicht die DNS-Records mit der Antwort der angegebenen Resolver-IP und ihres Ports.
+Jeder Schritt zeigt Soll, beobachtete Daten, Messpunkt und Zeitpunkt. Ein fehlender Record,
+ein abweichender Wert und eine fehlgeschlagene Messung haben eigene Zustände.
+**Gewählten Schritt wiederholen** prüft dieselbe Vorgabe nach Änderung des veröffentlichten
+DNS erneut. **Sollwerte und Registry neu lesen** lädt auch eine geänderte Stalwart-Vorgabe.
+
+Für den TLS-Schritt Referenznamen und Port des tatsächlich geprüften **impliziten TLS-Dienstes**
+angeben. Eine optionale IP legt die Verbindung fest, während Zertifikatsname und SNI sich
+weiter nach dem Referenznamen richten. Der Schritt prüft die ausgelieferte Zertifikatskette,
+Identität und konfigurierbare Restlaufzeit. Er zeigt Ablaufzeit und SHA-256-Fingerabdruck des präsentierten Endzertifikats. Die getrennte Registry-Anzeige nennt DKIM-Selektoren,
+Phase und Übergang sowie zur Domain gehörende ACME-Aufgaben mit Status und Fälligkeit.
+Fehlende Task-Rechte erscheinen dort und lassen DNS- und TLS-Prüfungen zugänglich.
+
+Die opt-in-Prüfung `ControlledDomainSetupIT` benötigt die lokale Stalwart-1.2.1-Fixture,
+deren Test-CA und einen kurzlebigen Token im privaten `domain-setup-key.json`
+(Feld `token`). Er benötigt Domain Get/Query/Create/Destroy und DKIM Get/Query/Destroy,
+jedoch keine Task-Rechte. Der Test legt eine neue zufällig benannte Subdomain von `fx.test`
+an, misst eine falsche und die korrigierte MX- und DKIM-Antwort über einen temporären
+lokalen UDP-Resolver und prüft das tatsächlich ausgelieferte TLS-Zertifikat des Stalwart-Ports.
+Zur Bereinigung werden die Registry-ID, der generierte Domainname und die Zugehörigkeit der
+Signaturen geprüft. Aufruf mit `STALWART_DOMAIN_SETUP_WRITE=1 STALWART_FX_FIXTURE="$fixture"
+./mvnw -Dtest=ControlledDomainSetupIT test` in einer Befehlszeile.

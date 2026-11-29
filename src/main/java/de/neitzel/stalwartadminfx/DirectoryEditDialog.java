@@ -70,6 +70,7 @@ final class DirectoryEditDialog {
             apply = new Button(),
             review = new Button(),
             remove = new Button();
+    private final Button setupDomain=new Button();
     private final FlowPane form = new FlowPane(8, 4);
     private final DirectoryEditGateway gateway;
     private final InvalidationListener auth = ignored -> ownerChanged();
@@ -161,6 +162,15 @@ final class DirectoryEditDialog {
                 });
         configure(apply, "editApply", "edit.apply", () -> run(true));
         configure(review, "editReview", "edit.review", () -> run(false));
+        configure(setupDomain,"editSetup","setup.title",()->{
+            var line=createdDomain();
+            if(line!=null){
+                stage.close();
+                model.setup(owner,line.resultId(),line.change().key(),parent);
+            }
+        });
+        setupDomain.managedProperty().bind(setupDomain.visibleProperty());
+        preview.getSelectionModel().selectedItemProperty().addListener((o,b,a)->setupDomain.setVisible(!busy && createdDomain()!=null));
         var cancel = new Button(model.text("edit.close"));
         cancel.setOnAction(e -> stage.close());
         preview.setCellFactory(
@@ -184,7 +194,7 @@ final class DirectoryEditDialog {
                         form,
                         add,
                         preview,
-                        new FlowPane(8, 4, remove, review, apply, cancel),
+                        new FlowPane(8, 4, remove, review, apply, setupDomain, cancel),
                         status);
         stage.setScene(new Scene(root, 780, 420));
         stage.setOnHidden(
@@ -620,6 +630,16 @@ final class DirectoryEditDialog {
         b.setOnAction(e -> action.run());
     }
 
+    /** Returns the selected independently verified domain creation.
+     * @return confirmed row or null until a created domain is selected
+     */
+    private Line createdDomain(){
+        Line selected=preview.getSelectionModel().getSelectedItem();
+        if(selected==null && preview.getItems().size()==1)selected=preview.getItems().getFirst();
+        return selected!=null && selected.status()==Status.VERIFIED && selected.resultId()!=null &&
+                selected.change().field()==Field.CREATE && selected.change().target().kind()==Kind.DOMAIN?selected:null;
+    }
+
     /** Updates draft outcomes and disables edits while the worker owns the plan. */
     private void render() {
         var action = actions.getValue();
@@ -640,6 +660,7 @@ final class DirectoryEditDialog {
         apply.setDisable(busy || plan.lines().stream().noneMatch(l -> l.status() == Status.READY));
         remove.setDisable(busy || plan.lines().isEmpty());
         review.setDisable(busy || plan.lines().isEmpty());
+        setupDomain.setVisible(!busy && createdDomain()!=null);
         status.setText(
                 model.text(
                         !allowed
