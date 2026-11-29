@@ -248,3 +248,48 @@ python3 src/test/fixtures/m2.py "$fixture" cleanup
 ```
 
 `prepare` erzeugt zwei neue Domains, eine lokale Gruppe, einen externen Aliasinhaber und ein externes Gruppenmitglied. Direkt nach dem Anlegen jeder Domain wartet die Fixture auf beide automatischen DKIM-Selektoren (Ed25519 und RSA) und sichert ID, Domain, Selektor und Algorithmus im privaten Manifest. Die Desktop-Prüfung wechselt die Standarddomain, überprüft deren Löschsperre und löst die zweite Domain in zwei ausdrücklich gestarteten Durchläufen auf. `check` prüft die erhaltenen Primäradressen per authentifiziertem SMTP mit `RCPT TO` und anschließendem `RSET`. `cleanup` verifiziert die Identität der zu entfernenden Testobjekte und stellt bei einem unterbrochenen Lauf die gesicherte Standarddomain wieder her. Ein zusätzlicher, verschobener oder veränderter DKIM-Schlüssel sperrt die Bereinigung. Die Oberfläche prüft die Zielmenge vor beiden Teildurchläufen. Die erzeugte private Manifestdatei gehört ausschließlich ins Fixture-Verzeichnis. Für eine weitere Abnahme nach der Bereinigung wieder bei `prepare` beginnen.
+
+## Zeitgesteuerte Prüfungen ohne Desktop
+
+Der Runner verwendet dieselben Protokoll- und E-Mail-Ziele wie das Betriebsfenster. Er startet auf JDK 25 ohne grafische Sitzung. Das Maven-Profil `runner` erzeugt eine startbare JAR-Datei mit dem zugehörigen Verzeichnis `runner-lib`. Für die Installation beide nebeneinander ablegen.
+
+```sh
+./mvnw -Prunner package
+java -jar target/stalwartadminfx-0.1.0-SNAPSHOT-runner.jar daemon /pfad/zum/arbeitsplatz
+```
+
+`daemon` prüft regelmäßig auf fällige Ziele. Ein Dienstmanager kann diesen Prozess beim Systemstart ausführen und bei einem Fehler neu starten. Für einen externen Timer bearbeitet `once` einen einzelnen Durchgang und wartet auf dessen Ergebnisse. `status` eignet sich als eigener Kontrollbefehl. Rückgabewert 0 meldet einen aktuellen Herzschlag, 2 einen fehlenden oder abgelaufenen Herzschlag und 1 einen Konfigurations- oder Speicherfehler. Ein Runner hält eine exklusive Schreibsperre. Im parallel geöffneten Desktop sind die Ergebnisse im Verlauf des jeweiligen Profils mit Messpunkt-ID und Quelle **Zeitplan** sichtbar.
+
+Die Datei `runner.json` liegt neben `protocol-targets.json` und `mail-targets.json`. Das Feld `profile` verwendet die UUID des dort eingerichteten Prüfziels. Eine Konfiguration gilt ab dem nächsten Runner-Start.
+
+```json
+{
+  "point": "rechenzentrum-west",
+  "heartbeatSeconds": 5,
+  "staleSeconds": 30,
+  "prometheusFile": "/var/lib/node_exporter/textfile_collector/stalwart-admin.prom",
+  "webhookUrlEnvironment": "ADMIN_MONITORING_URL",
+  "webhookTokenEnvironment": "ADMIN_MONITORING_TOKEN",
+  "managementCredentials": {
+    "47bedaa7-f57d-4b6f-a081-86008a4fb791": "STALWART_READ_KEY"
+  },
+  "schedules": [
+    {
+      "profile": "76fd3c5a-206d-4cf7-868f-773eae349cb8",
+      "intervalSeconds": 300,
+      "failures": 3,
+      "retentionDays": 30,
+      "maintenance": [
+        {"from": "2027-01-17T02:00:00Z", "until": "2027-01-17T03:00:00Z"}
+      ]
+    }
+  ]
+}
+```
+
+- **Messpunkt und Historie.** `point` ist der dauerhafte öffentliche Bezeichner dieses Messpunkts (Kleinbuchstaben, Ziffern und Bindestrich, beginnend mit einem Buchstaben). Ein neuer Messpunkt erhält einen eigenen Arbeitsplatz. `runner/checks/history.json` enthält den atomar veröffentlichten Prüfverlauf, `runner/state.json` den Zeitplanfortschritt, Herzschlag, Alarmverlauf und noch ausstehende Meldungen. Der Desktop liest den Runner-Verlauf auch während des Betriebs. Ist diese Quelle unlesbar, erscheint ein eigener Hinweis. Lokale Prüfungen und der Desktop-Verlauf sind weiter bedienbar. Die Aufbewahrung des Runners gilt je Ziel für 1 bis 3650 Tage. Der Spinner im Desktop verwaltet den lokalen Desktop-Verlauf.
+- **Zeitplan.** Neue Ziele sind beim ersten Start fällig. Der Runner reserviert den nächsten Termin vor der Ausführung auf Datenträger. Er startet pro Ziel höchstens einen Lauf gleichzeitig. Bei einer längeren Unterbrechung holt er eine fällige Messung nach. Ein unklarer alter Mailversand wird nicht wiederholt. Ein neuer Termin verwendet eine neue Message-ID. Das Intervall berücksichtigt die SMTP-Ratenbegrenzung des Testservers.
+- **Wartung und Alarmstatus.** Wartungsfenster verwenden absolute RFC-3339-Zeitpunkte, einschließlich Beginn und ausschließlich Ende. Während der Wartung pausieren neue Läufe. Der Beginn unterbricht die Fehlerserie, ein vorhandener Alarm bleibt bis zum nächsten Erfolg offen. Fehlgeschlagene, nicht messbare und abgelaufene Prüfungen zählen zur Schwelle. Eine Warnung, ein Abbruch oder ein nach Neustart unterbrochener Lauf unterbricht die Serie. Die erste Schwellenüberschreitung erzeugt `ALARM`, der nächste echte Erfolg `RECOVERY`. Kommt der Runner nach fehlendem Herzschlag zurück, protokolliert er `RUNNER_GAP`. Erfolge und Fehler der einzelnen Phasen bleiben im Prüfverlauf erhalten.
+- **Unabhängiger Kanal.** Die optionale Webhook-URL und ein optionaler Bearer-Token werden im Dienstprozess aus den angegebenen Umgebungsvariablen bezogen. Die öffentliche JSON-Nachricht enthält `id`, `point`, bei profilbezogenen Ereignissen `profile`, den Ereigniscode und die UTC-Zeit in Millisekunden. Der HTTPS-Empfänger quittiert mit 2xx und dedupliziert nach der identischen `Idempotency-Key`-UUID. Ausstehende Ereignisse bleiben über Neustarts bis zum Ende ihrer Aufbewahrung erhalten. Nach einem Fehler erfolgt der nächste Zustellversuch frühestens nach 30 Sekunden im laufenden Prozess. Lokales HTTP ist für einen Empfänger auf der numerischen Loopback-Adresse ohne Token möglich. Antworttexte, Adressen von Prüfpostfächern, Message-IDs, Header und Zugangsdaten werden nicht exportiert. Für Alarmierung bei einem Mailausfall den Empfänger über eine vom geprüften Mailsystem unabhängige Infrastruktur betreiben.
+- **Unabhängige Ausfallerkennung.** Der optionale Prometheus-Textfile-Export schreibt Herzschlag, konfiguriertes Ausfallfenster, Anzahl ausstehender Benachrichtigungen und pro Profil Alarmzustand, aufeinanderfolgende Fehler, Wartung und letzten Befund. Ein separater Collector kann den Ausfall bereits während des Stillstands feststellen. Beispiel für den bekannten Messpunkt ist `time() - stalwart_admin_runner_heartbeat_seconds{point="rechenzentrum-west"} > on(point) stalwart_admin_runner_stale_after_seconds`. `absent(stalwart_admin_runner_heartbeat_seconds{point="rechenzentrum-west"})` erfasst einen vollständig ausgefallenen Collector oder eine fehlende Datei.
+- **Laufzeitidentitäten.** Die Umgebungsvariablen der E-Mail-Prüfkonten entsprechen den Referenzen in `mail-targets.json`. Für geschützte JMAP-/MX-Messungen ein eigenes API-Key-Serverprofil konfigurieren. `managementCredentials` bindet seine Serverprofil-UUID an die Variable des eingeschränkten API-Schlüssels. Das Ziel muss dessen Origin entsprechen. OAuth-Browseranmeldung ist dem interaktiven Desktop vorbehalten. Öffentliche DNS-, TLS- und Listenerprüfungen benötigen keine Zugangsdaten.

@@ -216,6 +216,14 @@ class WorkspaceTest {
         var reopened = fx.call(() -> second.app.docking().findDockable(new DockableId("operations")).orElseThrow().getContent());
         fx.await("history restored", () ->
                 ((javafx.scene.control.Label) reopened.lookup("#check-details")).getText().contains("Last success: Write and read back · Desktop"));
+        Files.createDirectories(dir.resolve("runner/checks"));
+        Files.writeString(dir.resolve("runner/checks/history.json"), "{invalid-json");
+        fx.await("unreadable runner source still shows local results", () ->
+                reopened.lookup("#check-runner-source")!=null && reopened.lookup("#check-runner-source").isVisible()
+                && ((javafx.scene.control.Label) reopened.lookup("#check-details")).getText().contains("Write and read back")
+                && !reopened.lookup("#start-check").isDisabled());
+        Files.delete(dir.resolve("runner/checks/history.json"));
+        fx.await("runner source repaired", () -> !reopened.lookup("#check-runner-source").isVisible());
         close(fx, second);
     }
 

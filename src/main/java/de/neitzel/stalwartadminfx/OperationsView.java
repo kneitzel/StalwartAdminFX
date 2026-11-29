@@ -43,6 +43,8 @@ final class OperationsView extends VBox implements AutoCloseable {
     private final ListView<CheckRun> runs = new ListView<>();
     private final Label details = new Label();
     private final Label error = new Label();
+    /** Separately reports loss of the optional runner journal while local operations stay available. */
+    private final Label runnerSource = new Label();
     private final Button start = new Button();
     private final Button editTarget = new Button();
     private final Button cancel = new Button();
@@ -79,6 +81,11 @@ final class OperationsView extends VBox implements AutoCloseable {
         });
         retention.setId("check-retention");
         error.setId("check-error");
+        runnerSource.setId("check-runner-source");
+        runnerSource.textProperty().bind(messages.observable("check.runnerUnavailable"));
+        runnerSource.setWrapText(true);
+        runnerSource.setVisible(false);
+        runnerSource.managedProperty().bind(runnerSource.visibleProperty());
         start.setId("start-check");
         start.textProperty().bind(messages.observable("check.start"));
         start.setDisable(true);
@@ -144,7 +151,7 @@ final class OperationsView extends VBox implements AutoCloseable {
         setVgrow(body, Priority.ALWAYS);
         error.setManaged(false);
         error.setVisible(false);
-        getChildren().addAll(new javafx.scene.layout.FlowPane(8,4, profiles, start, cancel, addTarget, addMail, editTarget, keep, retention), error, body);
+        getChildren().addAll(new javafx.scene.layout.FlowPane(8,4, profiles, start, cancel, addTarget, addMail, editTarget, keep, retention), error, runnerSource, body);
         language.localeProperty().addListener(localeListener);
         polling.setCycleCount(Timeline.INDEFINITE);
         polling.play();
@@ -260,6 +267,7 @@ final class OperationsView extends VBox implements AutoCloseable {
             if (closed) return;
             if (requested != revision) { refresh(); return; }
             if (failure != null) { showFailure(); return; }
+            runnerSource.setVisible(state.runnerUnavailable());
             var choice = state.profiles().stream().filter(profile -> profile.id().equals(profileId)).findFirst();
             if (!profiles.getItems().equals(state.profiles())) {
                 updating = true;
@@ -316,12 +324,13 @@ final class OperationsView extends VBox implements AutoCloseable {
     /** Describes the selected run and its observed phases, including the latest successful measurement. */
     private void showDetails() {
         var run = runs.getSelectionModel().getSelectedItem();
-        cancel.setDisable(run == null || run.status() != CheckRun.Status.RUNNING);
+        cancel.setDisable(run == null || run.measurementId()!=null || run.status() != CheckRun.Status.RUNNING);
         if (run == null) { details.setText(messages.text("check.empty")); return; }
         String success = run.lastSuccess().map(phase -> alias(phase.name()) + " · " +
                 messages.text("check.point." + phase.point())).orElse(messages.text("check.none"));
         var text = new StringBuilder(messages.text("check.last", success));
         text.append('\n').append(messages.text("check.identity", run.id().toString(), run.profile().toString()));
+        if (run.measurementId()!=null) text.append('\n').append(messages.text("check.runner",run.measurementId()));
         text.append('\n').append(messages.text("check.interval", time(run.started()), time(run.deadline()),
                 messages.text("check.source." + run.source())));
         for (var phase : run.steps()) {

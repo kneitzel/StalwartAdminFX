@@ -16,10 +16,11 @@ import java.util.UUID;
  * @param deadline absolute deadline for all phases
  * @param ended end time, or null while running
  * @param status current or terminal run state
+ * @param measurementId configured runner measurement point ID, or null for desktop and older checkpoints
  * @param steps ordered measurements that have begun
  */
 public record CheckRun(UUID id, UUID profile, String target, CheckPlan.Source source, long started,
-                       long deadline, Long ended, Status status, List<Phase> steps) {
+                       long deadline, Long ended, Status status, List<Phase> steps, String measurementId) {
     /**
      * Creates an immutable checkpoint with a snapshot of its phase list.
      * @param id unique run identifier
@@ -31,6 +32,29 @@ public record CheckRun(UUID id, UUID profile, String target, CheckPlan.Source so
      * @param ended end in UTC epoch milliseconds, or null while running
      * @param status active or terminal status
      * @param steps immutable phases in execution order
+     * @throws NullPointerException if a required value or phase is null
+     */
+    public CheckRun(UUID id, UUID profile, String target, CheckPlan.Source source, long started,
+                    long deadline, Long ended, Status status, List<Phase> steps) {
+        this(id, profile, target, source, started, deadline, ended, status, steps, null);
+    }
+
+    /** Identifies the standalone runner which started this measurement.
+     * @return configured runner ID or null for desktop and legacy checkpoints */
+    @Override public String measurementId() { return measurementId; }
+
+    /**
+     * Creates an immutable checkpoint with a snapshot of its phase list.
+     * @param id unique run identifier
+     * @param profile stable profile identifier
+     * @param target public target alias
+     * @param source manual or scheduled trigger
+     * @param started start in UTC epoch milliseconds
+     * @param deadline absolute deadline in UTC epoch milliseconds
+     * @param ended end in UTC epoch milliseconds, or null while running
+     * @param status active or terminal status
+     * @param steps immutable phases in execution order
+     * @param measurementId configured runner ID or null for legacy and desktop checkpoints
      * @throws NullPointerException if a required value or phase is null
      */
     public CheckRun {
@@ -209,7 +233,7 @@ public record CheckRun(UUID id, UUID profile, String target, CheckPlan.Source so
     CheckRun begin(CheckPlan.Step step, long now) {
         var phases = new ArrayList<>(steps);
         phases.add(new Phase(step.name(), step.point(), now, null, Status.RUNNING));
-        return new CheckRun(id, profile, target, source, started, deadline, null, Status.RUNNING, phases);
+        return new CheckRun(id, profile, target, source, started, deadline, null, Status.RUNNING, phases, measurementId);
     }
 
     /**
@@ -238,6 +262,6 @@ public record CheckRun(UUID id, UUID profile, String target, CheckPlan.Source so
             phases.add(new Phase(phase.name(), phase.point(), phase.started(), Math.max(now, phase.started()), finding, evidence));
         }
         return new CheckRun(id, profile, target, source, started, deadline, terminal ? Math.max(started, now) : null,
-                terminal ? finding : Status.RUNNING, phases);
+                terminal ? finding : Status.RUNNING, phases, measurementId);
     }
 }
