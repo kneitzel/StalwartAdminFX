@@ -198,3 +198,33 @@ The opt-in `ControlledDefaultDomainIT` changes and restores the default on the
 isolated two-domain test server. It expects the common `profile.json` and a
 private `write-fixture.json` with the limited credential `key` and the two
 domain IDs `original` and `alternate` for `fx.test` and `alternate-write.fx.test`.
+
+### Editing directory objects
+
+Open **Directory**, choose **Create** or open an object and choose **Edit**.
+The editor supports domains, user/group/resource accounts and mailing lists.
+Select an operation, enter its values and add it to the comparison. For a
+group membership, the owner shown is the individual user. List recipients
+retain their stored spelling. Open an alias from search or its owning object to
+edit, disable or remove that exact alias, including aliases in a different domain.
+
+Confirm the comparison to apply its entries. The editor checks the live field before
+each write, sends a patch for that entry and reads the owner again. Other members,
+recipients and alias keys remain intact. The comparison retains the proposed and
+observed values for each entry after partial failure. Review a conflict to load a
+fresh baseline, then explicitly confirm the corrected proposal. After an ambiguous
+write, Review only checks the server. A lost creation response without a confirmed
+object ID stays indeterminate. Stalwart 1.2.1 does not provide a field-level
+compare-and-swap guarantee across the preflight and the mutation. Changes made
+after the preflight can therefore affect the result. Completed writes refresh
+the shared directory index. Closing the editor discards its local comparison.
+
+The opt-in `ControlledDirectoryEditIT` exercises the JavaFX controls against
+a loopback Stalwart 1.2.1 server. It expects the shared private `profile.json`,
+a private `directory-edit-key.json` with a limited `token`, and a second domain
+named `alternate-write.<domain>`. It creates a uniquely named test account and
+removes that account after checking the returned ID and name.
+
+The server additionally requires the creating identity to be able to grant the
+permissions inherited by a new user. A token limited to registry CRUD can
+therefore receive a per-object `forbidden` even when account creation is advertised.

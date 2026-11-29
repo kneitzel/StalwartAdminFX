@@ -30,6 +30,7 @@ final class DirectoryBrowser extends VBox implements AutoCloseable {
     private final ComboBox<String> kind = new ComboBox<>();
     private final Button open = new Button(), refresh = new Button(), cancel = new Button();
     private final Label progress = new Label();
+    private final Button create = new Button();
     private DataGrid<String, DirectoryIndex.Row> grid;
     private volatile DirectoryIndex index;
     private volatile List<DirectoryIndex.Row> snapshot = List.of();
@@ -67,7 +68,10 @@ final class DirectoryBrowser extends VBox implements AutoCloseable {
         open.setOnAction(e -> model.activate(grid.selectedElementProperty().get()));
         refresh.setOnAction(e -> model.reload());
         cancel.setOnAction(e -> model.cancel());
-        var toolbar = new FlowPane(8, 4, search, kind, open, refresh, cancel);
+        create.setId("directoryCreate");
+        create.textProperty().bind(model.messages.observable("edit.new"));
+        create.setOnAction(e -> model.edit(null, getScene().getWindow()));
+        var toolbar = new FlowPane(8, 4, search, kind, open, create, refresh, cancel);
         getChildren().addAll(toolbar, progress);
         createGrid();
     }
@@ -246,6 +250,7 @@ final class DirectoryBrowser extends VBox implements AutoCloseable {
      * @param current immutable source progress belonging to the same session
      */
     void display(DirectoryLoad.State current) {
+        create.setDisable(current == null);
         if (!locale.equals(model.messages.localizer().getLocale())) createGrid();
         if (current != null && index != current.index()) {
             index = current.index();

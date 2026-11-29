@@ -15,6 +15,7 @@ final class DirectoryDetails extends VBox {
     /** Opens the queue for the current primary DNS name or selected alias. */
     private final Button queue = new Button();
 
+    private final Button edit = new Button();
     private DirectoryLoad.State state;
     private DirectoryIndex.Row row;
 
@@ -32,6 +33,9 @@ final class DirectoryDetails extends VBox {
         items.setId("directoryDetails");
         follow.setId("directoryFollow");
         queue.setId("directoryQueue");
+        edit.setId("directoryEdit");
+        edit.managedProperty().bind(edit.visibleProperty());
+        edit.setOnAction(e -> model.edit(row, getScene().getWindow()));
         queue.managedProperty().bind(queue.visibleProperty());
         items.getSelectionModel()
                 .selectedItemProperty()
@@ -73,7 +77,7 @@ final class DirectoryDetails extends VBox {
                     if (e.getClickCount() == 2) navigate();
                 });
         VBox.setVgrow(items, Priority.ALWAYS);
-        getChildren().addAll(title, status, items, new FlowPane(8, 4, follow, queue));
+        getChildren().addAll(title, status, items, new FlowPane(8, 4, follow, queue, edit));
     }
 
     /** Assigns distinct accessibility and test IDs for the persistent inspector tool. */
@@ -83,6 +87,7 @@ final class DirectoryDetails extends VBox {
         items.setId("inspectorFields");
         follow.setId("inspectorFollow");
         queue.setId("inspectorQueue");
+        edit.setId("inspectorEdit");
     }
 
     /**
@@ -103,6 +108,8 @@ final class DirectoryDetails extends VBox {
         status.setText(progress == null ? "" : model.progress(progress));
         follow.setText(model.text("dir.follow"));
         queue.setText(model.text("dir.queue"));
+        edit.setText(model.text("edit.button"));
+        edit.setVisible(value != null && model.editable(value));
         queue.setVisible(value != null && value.kind() == DirectoryIndex.Kind.DOMAIN);
         queue.setDisable(
                 model.queueLocation(value, items.getSelectionModel().getSelectedItem()) == null);
