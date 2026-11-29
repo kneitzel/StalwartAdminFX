@@ -290,6 +290,8 @@ class ControlledDomainSetupIT {
             assertEquals(
                     RegistryWriteResult.Status.APPLIED,
                     writer.destroy(RegistryWriter.Kind.DKIM, key).join().status());
+        assertTrue(keys(dir,id,null).isEmpty(),"Domain gained or retained a signing key before deletion");
+        assertTrue(keys(dir,id,List.copyOf(ownedKeys.keySet())).isEmpty(),"A recorded signing key still exists");
         assertEquals(
                 RegistryWriteResult.Status.APPLIED,
                 writer.destroy(RegistryWriter.Kind.DOMAIN, id).join().status());
