@@ -1,6 +1,6 @@
 # StalwartAdminFX
 
-StalwartAdminFX eröffnet einen lokalen JavaFX-Arbeitsplatz für die Stalwart-Administration. Serverprofile verbinden den Arbeitsplatz mit einer Stalwart-Instanz. Explorer, zwei getrennte Notizeditoren, Inspektor und Betriebsfenster lassen sich andocken.
+StalwartAdminFX ist ein JavaFX-Arbeitsplatz zur Verwaltung und Überwachung von Stalwart. Im Explorer finden Sie Domains, Konten, Gruppen, Listen und Aliase. Andockbare Editoren, Inspektor, Zustellqueue, Protokolle und Prüfverlauf lassen sich für mehrere Serverprofile anordnen. Die JavaFX-Oberfläche unterstützt Deutsch und Englisch.
 
 ## Bauen und starten
 
@@ -10,7 +10,7 @@ Voraussetzungen sind JDK 25 und das zum POM passende NeitzelLib-Snapshot. Der Ma
 repo="$PWD/target-maven-repository"
 ../NeitzelLib/mvnw -f ../NeitzelLib/pom.xml "-Dmaven.repo.local=$repo" \
   -pl fx-injection,fx-test,net -am -DskipTests install
-./mvnw "-Dmaven.repo.local=$repo" clean verify javadoc:javadoc
+./mvnw "-Dmaven.repo.local=$repo" clean verify javadoc:javadoc -Dshow=package
 ./mvnw "-Dmaven.repo.local=$repo" javafx:run
 ```
 
@@ -28,7 +28,7 @@ Die Anwendung legt ihr Arbeitsverzeichnis unter macOS in `~/Library/Application 
 
 ## Prüfläufe und Verlauf
 
-Unter **Fenster → Betrieb** prüft **Lokale Prüfung starten** vom Messpunkt Desktop aus, ob das Verzeichnis des ausgewählten Prüfprofils lesbar ist und ob sich eine temporäre Textdatei schreiben und zurücklesen lässt. Die Datei wird anschließend entfernt. Diese Prüfung hat eine gemeinsame Frist von zehn Sekunden für beide Schritte. Für eine Server- oder Zustellprüfung ist ein entsprechender Prüfplan mit seinen Messpunkten erforderlich.
+Unter **Fenster → Betrieb** prüft **Prüfung starten** vom Messpunkt Desktop aus, ob das Verzeichnis des ausgewählten Prüfprofils lesbar ist und ob sich eine temporäre Textdatei schreiben und zurücklesen lässt. Die Datei wird anschließend entfernt. Diese Prüfung hat eine gemeinsame Frist von zehn Sekunden für beide Schritte. Für eine Server- oder Zustellprüfung ist ein entsprechender Prüfplan mit seinen Messpunkten erforderlich.
 
 Die Profilauswahl filtert den Verlauf und bestimmt das Ziel für die nächste manuelle Ausführung. Wählen Sie einen Lauf im Verlauf aus. Die Detailansicht zeigt Lauf-ID, Profil-ID, Auslöser, Frist, letzte erfolgreiche Stufe und deren Messpunkt. Bei jeder begonnenen Stufe stehen Beginn, Befund und gemessene Dauer. Mit **Lauf abbrechen** stoppen Sie die gewählte laufende Prüfung. Ein fehlender Messwert, eine abgelaufene Frist und ein vom Benutzer abgebrochener Lauf haben eigene Zustände.
 
@@ -90,7 +90,7 @@ Logabfragen benötigen `sysLogQuery` und `sysLogGet` sowie einen Datei-Tracer au
 
 **Stream pausieren** stoppt die HTTP-Verbindung. **Abrufen / neu verbinden** startet ein neues Abonnement. Eine sichtbare Lückenmarkierung enthält den Unterbrechungszeitpunkt. Die Ansicht hält bis zu 500 Zeilen im Arbeitsspeicher und markiert abgeschnittene Ergebnisse. Beim Elementwechsel, Abmelden oder Schließen endet das jeweilige Abonnement. Für langfristige Historie kann jedes Profil im Profileditor eine **URL zum externen Monitoring** (HTTPS) hinterlegen. **Externen Verlauf öffnen** startet das konfigurierte Dashboard im Systembrowser.
 
-`TelemetryWorkspaceTest` bedient das Dock mit Community- und Enterprise-Wire-Fixtures, getrenntem Scrape-Zugang sowie einem echten, unterbrechbaren HTTP-Ereignisstream. Der optionale `ControlledTelemetryIT` verwendet wie `ControlledQueueIT` das lokale HTTPS-Testsystem. Er benötigt zusätzlich `telemetry-key.json` mit dem zugriffsbeschränkten Testschlüssel im Feld `token` und mindestens einen aktuellen Eintrag eines lesbaren Datei-Tracers. Mit gesetztem `STALWART_FX_FIXTURE` startet `./mvnw -Dtest=ControlledTelemetryIT test` die Prüfung. Der Community-Test liest echte Ereignisse mit Messzeit, Abrufzeit und Zieladresse und prüft die Editionsanzeige für den Trace-Verlauf.
+`TelemetryWorkspaceTest` bedient das Dock mit Community- und Enterprise-Wire-Fixtures, getrenntem Scrape-Zugang sowie einem echten, unterbrechbaren HTTP-Ereignisstream. Der optionale `ControlledTelemetryIT` verwendet wie `ControlledQueueIT` das lokale HTTPS-Testsystem. Er benötigt zusätzlich `telemetry-key.json` mit dem zugriffsbeschränkten Testschlüssel im Feld `token` und mindestens einen aktuellen Eintrag eines lesbaren Datei-Tracers. Für den Sprung aus der Queue zusätzlich die ID einer zurückgestellten Nachricht in `queue-m3-ref.json` unter `id` hinterlegen. Der Datei-Tracer muss bereits bei Einlieferung aktiv sein. Mit gesetztem `STALWART_FX_FIXTURE` startet `./mvnw -Dtest=ControlledTelemetryIT test` die Prüfung. Der Community-Test liest echte Ereignisse mit Messzeit, Abrufzeit und Zieladresse und prüft die Editionsanzeige für den Trace-Verlauf.
 
 ## DNS, Listener und Serverzustand prüfen
 
@@ -183,21 +183,13 @@ STALWART_FX_FIXTURE="$fixture" ./mvnw "-Dmaven.repo.local=$repo" \
   -Dtest=ControlledReadWorkbenchIT,ControlledQueueIT test
 ```
 
-### Default domain
+### Standarddomain ändern
 
-Open **Server settings** under a connected profile to see the current default.
-Select an enabled domain and confirm the displayed old and new values. A settings
-update requires domain read access, settings update permission and a qualified
-Stalwart schema. The editor checks the baseline and target again before sending
-one patch. It refreshes open directory views after comparing the independent
-readback. After a conflict or failed comparison, reload the setting, review the
-retained proposal and explicitly confirm again. An inconclusive response starts
-a readback automatically. No further patch is sent while the value is unknown.
+**Servereinstellungen** zeigt die aktuelle Standarddomain des angemeldeten Profils. Eine aktivierte Domain auswählen und den angezeigten Wechsel von der alten zur neuen Domain bestätigen. Die Aktion erfordert Leserechte auf Domains, das Änderungsrecht auf die Einstellungen und ein qualifiziertes Stalwart-Schema. Vor dem Patch prüft der Editor Ausgangswert und Ziel erneut. Anschließend liest er die Servereinstellung zurück und aktualisiert die geöffneten Verzeichnisansichten.
 
-The opt-in `ControlledDefaultDomainIT` changes and restores the default on the
-isolated two-domain test server. It expects the common `profile.json` and a
-private `write-fixture.json` with the limited credential `key` and the two
-domain IDs `original` and `alternate` for `fx.test` and `alternate-write.fx.test`.
+Bei einem Konflikt die Einstellung neu laden, den erhaltenen Vorschlag prüfen und erneut bestätigen. Bei unklarer Schreibantwort liest der Editor die Einstellung automatisch zurück. Eine weitere Änderung ist erst nach Klärung des tatsächlichen Werts möglich.
+
+Der optionale Test `ControlledDefaultDomainIT` wechselt die Standarddomain auf dem isolierten Zwei-Domain-Server und stellt sie wieder her. Er verwendet `profile.json` sowie eine private `write-fixture.json` mit dem eingeschränkten Schlüssel `key` und den Domain-IDs `original` und `alternate` für `fx.test` und `alternate-write.fx.test`.
 
 ## Geführte Domain-Löschung
 
@@ -232,32 +224,12 @@ Ein Runner liest die Konfiguration mit `MailTargets.load(workspace)`. Für jeden
 Im Domaineditor, im Inspektor oder bei einem ausgewählten Queue-Empfänger öffnet **Passendes Prüfprofil öffnen** den lokalen Prüfverlauf. Eine markierte Domainalias-Zeile verwendet den bestätigten Alias. Ein Zustellprofil passt über die Domain der konfigurierten Empfängeradresse, eine DNS-Prüfung über den Abfragenamen, eine DKIM-Prüfung über den Selektor und eine DMARC-Prüfung über den Policy-Namen. Bei einer serverseitigen MX-Diagnose müssen auch Serverprofil und Empfängerdomain passen. Listen mehrere Profile denselben Namen, zeigt die Auswahl zusätzlich ihre UUID. Der Operator kann den Verlauf lesen und bei Bedarf eine eigene Messung starten.
 
 Die Schaltfläche **Zugehörige Ereignisse** im Nachrichteneditor sucht dagegen die Ereignisse der einzelnen Queue-ID. Ein Prüflauf mit demselben Domainziel beschreibt einen eigenständigen Zustellversuch mit eigener Nachrichtenkennung.
-### Editing directory objects
+## Verzeichnisobjekte bearbeiten
 
-Open **Directory**, choose **Create** or open an object and choose **Edit**.
-The editor supports domains, user/group/resource accounts and mailing lists.
-Select an operation, enter its values and add it to the comparison. For a
-group membership, the owner shown is the individual user. List recipients
-retain their stored spelling. Open an alias from search or its owning object to
-edit, disable or remove that exact alias, including aliases in a different domain.
+Unter **Verzeichnis** stehen **Verzeichnisobjekt anlegen** und im geöffneten Objekt **Verzeichnisobjekt bearbeiten** zur Verfügung. Bearbeitbar sind Domains, Benutzer, Gruppen, Ressourcen und Mailinglisten. Die gewünschte Operation auswählen, Werte eingeben und **Zum Vergleich hinzufügen** wählen. Bei einer Gruppenmitgliedschaft zeigt der Editor das betroffene Benutzerkonto. Listenempfänger behalten ihre gespeicherte Schreibweise. Aliase können über die Suche oder ihren Inhaber geöffnet, geändert, deaktiviert und entfernt werden. Das gilt auch für Aliase einer anderen Domain.
 
-Confirm the comparison to apply its entries. The editor checks the live field before
-each write, sends a patch for that entry and reads the owner again. Other members,
-recipients and alias keys remain intact. The comparison retains the proposed and
-observed values for each entry after partial failure. Review a conflict to load a
-fresh baseline, then explicitly confirm the corrected proposal. After an ambiguous
-write, Review only checks the server. A lost creation response without a confirmed
-object ID stays indeterminate. Stalwart 1.2.1 does not provide a field-level
-compare-and-swap guarantee across the preflight and the mutation. Changes made
-after the preflight can therefore affect the result. Completed writes refresh
-the shared directory index. Closing the editor discards its local comparison.
+**Änderungen bestätigen und anwenden** prüft vor jedem Eintrag das aktuelle Feld, sendet den gezielten Patch und liest den Inhaber wieder ein. Andere Mitgliedschaften, Empfänger und Aliasschlüssel bleiben erhalten. Nach einem Teilfehler zeigt der Vergleich weiterhin Soll- und Ist-Werte je Eintrag. **Erneut vergleichen (nur lesen)** lädt nach einem Konflikt eine frische Grundlage. Eine neue Schreiboperation erfordert eine ausdrückliche Bestätigung. Bleibt eine Anlage ohne bestätigte Objekt-ID, ist ihr Ausgang ungeklärt. Zwischen Vorprüfung und Mutation können konkurrierende Änderungen eintreffen, da Stalwart 1.2.1 keine atomare Prüfung des einzelnen Feldes für beide Schritte garantiert. Bestätigte Änderungen aktualisieren den gemeinsamen Verzeichnisindex. Schließen verwirft den lokalen Entwurf.
 
-The opt-in `ControlledDirectoryEditIT` exercises the JavaFX controls against
-a loopback Stalwart 1.2.1 server. It expects the shared private `profile.json`,
-a private `directory-edit-key.json` with a limited `token`, and a second domain
-named `alternate-write.<domain>`. It creates a uniquely named test account and
-removes that account after checking the returned ID and name.
+Der optionale `ControlledDirectoryEditIT` bedient die Oberfläche mit einem Stalwart-1.2.1-Server auf Loopback. Er braucht `profile.json`, die geschützte Datei `directory-edit-key.json` mit eingeschränktem `token` und eine zweite Domain `alternate-write.<domain>`. Der Lauf erstellt ein eindeutig benanntes Testkonto und entfernt es nach Prüfung der zurückgegebenen ID und des Namens.
 
-The server additionally requires the creating identity to be able to grant the
-permissions inherited by a new user. A token limited to registry CRUD can
-therefore receive a per-object `forbidden` even when account creation is advertised.
+Beim Anlegen eines Benutzers prüft Stalwart zusätzlich, ob der Aussteller dessen geerbte Rechte vergeben darf. Ein Schlüssel mit reinem Registry-Schreibzugriff kann deshalb trotz angekündigter Account-Create-Berechtigung ein objektbezogenes `forbidden` erhalten.
