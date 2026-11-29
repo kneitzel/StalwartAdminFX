@@ -249,6 +249,8 @@ final class ScheduledRunner implements AutoCloseable {
     }
 
     /**
+     * Commits the schedule cursor before dispatch and after observation or notification changes.
+     *
      * @throws IOException if the scheduler cannot atomically checkpoint the next decision
      */
     private void save() throws IOException {

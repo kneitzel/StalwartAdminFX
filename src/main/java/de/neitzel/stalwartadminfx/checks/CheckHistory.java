@@ -65,6 +65,9 @@ final class CheckHistory implements AutoCloseable {
             var data=new Gson().fromJson(Files.readString(file),Data.class);
             if(data==null || data.version()!=1 || data.runs()==null || data.retention()==null)
                 throw new IOException("Invalid check history");
+            if(data.runs().entrySet().stream().anyMatch(entry->entry.getKey()==null || entry.getValue()==null
+                    || !entry.getKey().equals(entry.getValue().id())))
+                throw new IOException("Invalid run in check history");
             return data;
         } catch (NoSuchFileException missing) { return new Data(1,Map.of(),Map.of()); }
         catch (RuntimeException malformed) { throw new IOException("Invalid check history",malformed); }

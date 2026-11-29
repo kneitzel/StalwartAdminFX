@@ -135,6 +135,8 @@ final class RunnerLedger {
     }
 
     /**
+     * Serializes the scheduling cursor and pending monitoring events for atomic replacement.
+     *
      * @return JSON containing only configured labels, UUIDs, outcomes, counts and timestamps
      */
     String json() {

@@ -58,8 +58,9 @@ final class CheckSession {
      * @param profiles selectable profiles in display order
      * @param runs retained runs of the selected profile
      * @param days its confirmed retention setting
+     * @param runnerUnavailable whether the separate scheduled-run history could not be read
      */
-    record History(List<Profile> profiles, List<CheckRun> runs, int days) { }
+    record History(List<Profile> profiles, List<CheckRun> runs, int days, boolean runnerUnavailable) { }
 
     /** On-disk configuration for one additional local probe profile. */
     private record Configuration(UUID id, String name, String target, String directory) { }
@@ -143,7 +144,10 @@ final class CheckSession {
     CompletionStage<History> read(UUID profile) {
         return submit(() -> {
             var profiles = new LinkedHashMap<>(configured());
-            var all = new java.util.ArrayList<>(CheckEngine.snapshot(workspace.resolve("runner/checks")));
+            var all = new java.util.ArrayList<CheckRun>();
+            boolean runnerUnavailable = false;
+            try { all.addAll(CheckEngine.snapshot(workspace.resolve("runner/checks"))); }
+            catch (IOException unavailable) { runnerUnavailable = true; }
             var active = engine == null && Files.notExists(directory.resolve("history.json")) ? null : engine();
             if (active!=null) all.addAll(active.history());
             all.sort(java.util.Comparator.comparingLong(CheckRun::started).reversed().thenComparing(CheckRun::id));
@@ -151,7 +155,7 @@ final class CheckSession {
                 profiles.putIfAbsent(run.profile(), new Profile(run.profile(), null, run.target(), null));
             }
             return new History(List.copyOf(profiles.values()), all.stream().filter(run -> run.profile().equals(profile)).toList(),
-                    active==null?30:active.retentionDays(profile));
+                    active==null?30:active.retentionDays(profile),runnerUnavailable);
         });
     }
 

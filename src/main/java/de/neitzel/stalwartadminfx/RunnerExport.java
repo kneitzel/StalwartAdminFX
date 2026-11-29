@@ -49,7 +49,7 @@ final class RunnerExport implements AutoCloseable {
     }
 
     /**
-     * Publishes a point-wide heartbeat and per-profile age, alarm and maintenance gauges.
+     * Publishes heartbeat, staleness threshold, pending notifications, and each profile’s outcome, consecutive failures, alarm and maintenance state.
      *
      * @param s committed scheduler state
      * @throws IOException if the metrics file cannot be replaced

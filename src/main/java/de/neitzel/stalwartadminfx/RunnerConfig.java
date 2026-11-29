@@ -68,6 +68,8 @@ record RunnerConfig(
         }
 
         /**
+         * Tests the inclusive start and exclusive end of this maintenance window.
+         *
          * @param time timestamp being scheduled
          * @return whether execution is muted at this time
          */
