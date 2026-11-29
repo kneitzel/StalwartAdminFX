@@ -14,9 +14,23 @@ import java.util.UUID;
  * @param origin trusted server origin
  * @param method configured authentication mechanism
  * @param clientId public OAuth client registration, empty for API keys
+ * @param monitoring optional external monitoring dashboard URL configured by the operator
  */
 record ServerProfile(
-        UUID id, String name, String environment, URI origin, Method method, String clientId) {
+        UUID id, String name, String environment, URI origin, Method method, String clientId, URI monitoring) {
+    /**
+     * Creates a profile without an external monitoring dashboard.
+     *
+     * @param id stable profile identifier
+     * @param name operator-visible name
+     * @param environment deployment label
+     * @param origin trusted server origin
+     * @param method authentication mechanism
+     * @param clientId public OAuth client identifier
+     */
+    ServerProfile(UUID id, String name, String environment, URI origin, Method method, String clientId) {
+        this(id,name,environment,origin,method,clientId,null);
+    }
     /** Authentication choices supported by the desktop. */
     enum Method {
         /** Explicitly scoped Stalwart bearer API credential. */
@@ -34,6 +48,7 @@ record ServerProfile(
      * @param origin HTTPS or numeric loopback HTTP origin
      * @param method authentication selection
      * @param clientId public OAuth client ID for browser authorization
+     * @param monitoring optional trusted external HTTPS monitoring dashboard
      * @throws IllegalArgumentException for invalid profile data
      * @throws NullPointerException when a required field is null
      */
@@ -56,6 +71,10 @@ record ServerProfile(
                 || !("https".equalsIgnoreCase(origin.getScheme())
                         || local && "http".equalsIgnoreCase(origin.getScheme()))) {
             throw new IllegalArgumentException("Invalid profile origin");
+        }
+        if (monitoring != null && (!"https".equalsIgnoreCase(monitoring.getScheme()) || monitoring.getHost()==null
+                || monitoring.getRawUserInfo()!=null || monitoring.getPort()>65535)) {
+            throw new IllegalArgumentException("Invalid monitoring URL");
         }
         if (method == Method.API_KEY) clientId = "";
     }

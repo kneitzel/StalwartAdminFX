@@ -130,6 +130,18 @@ final class ProfileSessions implements AutoCloseable {
     }
 
     /**
+     * Binds passive reads and authenticated SSE to the same verified transport generation.
+     * @param owner active authenticated context
+     * @return Stalwart 1.2.1 telemetry adapter labelled with its actual endpoint
+     * @throws CancellationException when the session was superseded
+     */
+    synchronized de.neitzel.net.jmap.stalwart.management.StalwartTelemetry telemetry(Context owner) {
+        if (owner==null || current!=owner) throw new CancellationException();
+        return new de.neitzel.net.jmap.stalwart.management.StalwartTelemetry(owner.client(),owner.session(),
+                owner.accountId(),active.http,owner.info(),owner.profile().origin().toString());
+    }
+
+    /**
      * Replaces ongoing authentication and verifies discovery, permissions and schema
      * asynchronously.
      *

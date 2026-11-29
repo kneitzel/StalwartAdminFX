@@ -60,6 +60,7 @@ final class QueuePanel implements AutoCloseable {
     private final VBox root;
     private final Label access;
     private final TextField filter;
+    private final Button eventsButton = new Button();
     private final Button refresh;
     private final Button search;
     private final Button previous = new Button();
@@ -87,6 +88,7 @@ final class QueuePanel implements AutoCloseable {
      * @param messages translated workbench strings
      * @param dependencies dependency provider shared with the workbench
      * @param open opens or focuses a canonical message editor
+     * @param events opens passive observations for a queue ID and its known insertion time
      */
     QueuePanel(
             QueueLocation location,
@@ -95,7 +97,7 @@ final class QueuePanel implements AutoCloseable {
             Localizer language,
             Messages messages,
             ViewDependencies dependencies,
-            Consumer<String> open) {
+            Consumer<String> open, java.util.function.BiConsumer<String,Instant> events) {
         this.location = location;
         this.context = context;
         this.sessions = sessions;
@@ -122,7 +124,11 @@ final class QueuePanel implements AutoCloseable {
         FlowPane tools = (FlowPane) root.lookup("#queueTools");
         if (location.kind() != QueueLocation.Kind.LIST)
             tools.getChildren().removeAll(filter, search);
-        if (isDetail()) buildRecipientTable();
+        if (isDetail()) {
+            bindButton(eventsButton,"queueEvents",()->{if (detail!=null && currentOwner()!=null) events.accept(detail.id(),detail.createdAt());});
+            tools.getChildren().add(eventsButton);
+            buildRecipientTable();
+        }
         else buildMessageTable(tools);
         context.addListener(sessionChange);
         language.localeProperty().addListener(localeChange);
@@ -576,6 +582,7 @@ final class QueuePanel implements AutoCloseable {
                                     sender(detail.returnPath()),
                                     known(waitTime(detail.createdAt())),
                                     known(date(detail.nextRetry())));
+        eventsButton.setDisable(detail == null || owner == null);
         access.setText(header);
         messagesTable.refresh();
         recipientTable.refresh();

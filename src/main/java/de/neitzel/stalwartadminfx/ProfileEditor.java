@@ -38,9 +38,10 @@ final class ProfileEditor {
         method.getItems().setAll(ServerProfile.Method.values());
         method.setValue(previous == null ? ServerProfile.Method.OAUTH : previous.method());
         var client = new TextField(previous == null ? "" : previous.clientId());
+        var monitoring = new TextField(previous == null || previous.monitoring() == null ? "" : previous.monitoring().toString());
         int row = 0;
-        for (var control : new Control[] {name, environment, origin, method, client}) {
-            String key = new String[] {"name", "environment", "origin", "method", "client"}[row];
+        for (var control : new Control[] {name, environment, origin, method, client, monitoring}) {
+            String key = new String[] {"name", "environment", "origin", "method", "client", "monitoring"}[row];
             var label = new Label(messages.text("profile." + key));
             label.setLabelFor(control);
             control.setId("profile-" + key);
@@ -66,7 +67,7 @@ final class ProfileEditor {
                                                 environment.getText(),
                                                 URI.create(origin.getText().strip()),
                                                 method.getValue(),
-                                                client.getText()));
+                                                client.getText(),monitoring.getText().isBlank()?null:URI.create(monitoring.getText().strip())));
                             } catch (IllegalArgumentException invalid) {
                                 validation.setText(messages.text("profile.invalid"));
                                 event.consume();

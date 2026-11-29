@@ -64,6 +64,7 @@ final class Workspace {
     private final ExecutorService writes;
     private final Label status = new Label();
     private final DockingManager docking;
+    private final ProfileSessions.Browser browser;
     private final ProfileNavigation profiles;
     private String theme;
     private boolean preserveInvalidLayout;
@@ -103,6 +104,7 @@ final class Workspace {
      */
     Workspace(Stage stage, WorkspaceFiles files, Locale initialLanguage, ExecutorService writes,
               CredentialVault vault, ProfileSessions.Browser browser) throws IOException {
+        this.browser = browser;
         this.writes = writes;
         this.files = files;
         checks = new CheckSession(files.directory());
@@ -146,7 +148,7 @@ final class Workspace {
 
         boolean restored = false;
         if (stored != null) {
-            var result = docking.restore(stored.layout(), id -> (PANELS.contains(id.value()) || ProfileNavigation.recognizes(id.value()))
+            var result = docking.restore(stored.layout(), id -> (PANELS.contains(id.value()) || id.value().equals("telemetry") || ProfileNavigation.recognizes(id.value()))
                     ? new DockableResolution.Available(create(id.value())) : new DockableResolution.Missing());
             restored = result instanceof RestoreResult.Applied;
             if (restored) restoreFrame(stored.frame());
@@ -205,6 +207,7 @@ final class Workspace {
             String panel = PANELS.get(index);
             windows.getItems().add(item(panel, "Shortcut+" + (index + 1), () -> open(panel)));
         }
+        windows.getItems().add(item("telemetry","Shortcut+6",()->open("telemetry")));
         Menu appearance = menu("appearance");
         appearance.getItems().addAll(item("light", null, () -> selectTheme("light")),
                 item("dark", null, () -> selectTheme("dark")), new SeparatorMenuItem(),
@@ -261,7 +264,19 @@ final class Workspace {
      */
     private void open(String name) {
         report(docking.open(new DockableId(name), () -> create(name),
-                DockTarget.area(WorkspaceFiles.NOTES.contains(name) || ProfileNavigation.recognizes(name) ? "editors" : name)));
+                DockTarget.area(WorkspaceFiles.NOTES.contains(name) || ProfileNavigation.recognizes(name) ? "editors" : name.equals("telemetry") ? "operations" : name)));
+    }
+
+    /**
+     * Opens the lower observation window filtered to an authenticated queue object.
+     *
+     * @param queue original object ID
+     * @param inserted timestamp of insertion, or null when absent
+     */
+    private void openTelemetry(String queue,java.time.Instant inserted) {
+        open("telemetry");
+        docking.findDockable(new DockableId("telemetry")).ifPresent(tab ->
+                ((TelemetryPanel)tab.getContent().getUserData()).followQueue(queue,inserted));
     }
 
     /**
@@ -290,7 +305,9 @@ final class Workspace {
      */
     private Dockable create(String name) {
         var queue = QueueLocation.parse(name);
-        if (queue != null) return profiles.queue(name, queue, dependencies, this::open);
+        if (queue != null) return profiles.queue(name, queue, dependencies, this::open, this::openTelemetry);
+        if (name.equals("telemetry")) return new TelemetryPanel(profiles.context(),sessions(),language,messages,
+                dependencies,browser,this::open).dockable();
         if (ProfileNavigation.recognizes(name)) return profiles.dockable(name);
         if (WorkspaceFiles.NOTES.contains(name)) return editor(name);
         Node content = switch (name) {

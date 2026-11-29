@@ -329,16 +329,24 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
     }
 
     /**
+     * Supplies authenticated context changes to passive observation windows.
+     *
+     * @return authenticated identity and grants published on the FX thread
+     */
+    javafx.beans.value.ObservableValue<ProfileSessions.Context> context() { return context; }
+
+    /**
      * Creates a queue panel that follows this navigation's current authenticated context.
      * @param id validated docking ID
      * @param location decoded queue address
      * @param dependencies workspace-owned NeitzelLib view dependencies
      * @param open opens or focuses another canonical queue address
+     * @param events opens passive observations for a message in this account
      * @return dockable that releases in-flight reads and bindings on close
      */
     Dockable queue(String id, QueueLocation location, de.neitzel.fx.view.ViewDependencies dependencies,
-                   Consumer<String> open) {
-        return new QueuePanel(location, context, sessions, language, messages, dependencies, open).dockable(id);
+                   Consumer<String> open, java.util.function.BiConsumer<String,java.time.Instant> events) {
+        return new QueuePanel(location, context, sessions, language, messages, dependencies, open, events).dockable(id);
     }
 
     /**
