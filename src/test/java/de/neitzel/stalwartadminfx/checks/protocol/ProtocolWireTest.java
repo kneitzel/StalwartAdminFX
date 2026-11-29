@@ -22,7 +22,20 @@ import java.util.*;
 
 import javax.net.ssl.*;
 
+/** Exercises DNS, TLS and STARTTLS probes against controlled network peers. */
 class ProtocolWireTest {
+    /** Creates the fixture for one protocol exchange test. */
+    ProtocolWireTest() {}
+
+    /**
+     * Configures a probe endpoint with a five-second timeout and a certificate warning threshold.
+     *
+     * @param method protocol operation to exercise
+     * @param host hostname to probe
+     * @param port listener port of the protocol fixture
+     * @param days remaining certificate lifetime that triggers a warning, in days
+     * @return fixture protocol target
+     */
     private ProtocolTarget target(ProtocolTarget.Method method, String host, int port, int days) {
         return new ProtocolTarget(
                 UUID.randomUUID(),
@@ -38,12 +51,24 @@ class ProtocolWireTest {
                 days);
     }
 
+    /**
+     * Executes the final measured step of the runner plan with a bounded deadline.
+     *
+     * @param target configured protocol target
+     * @return result of the protocol measurement
+     * @throws Exception if the loopback peer or its measured protocol exchange fails
+     */
     private CheckPlan.Observation observe(ProtocolTarget target) throws Exception {
         var step = ProtocolChecks.plan(target, CheckPlan.Point.RUNNER, null).steps().getLast();
         assertEquals(CheckPlan.Point.RUNNER, step.point());
         return ((CheckPlan.MeasuredProbe) step.probe()).observe(Instant.now().plusSeconds(5));
     }
 
+    /**
+     * Checks that a mail peer which omits STARTTLS never receives credentials.
+     *
+     * @throws Exception if the loopback peer or its measured protocol exchange fails
+     */
     @Test
     void missingStarttlsNeverSendsAuthentication() throws Exception {
         try (var listener = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
@@ -75,6 +100,12 @@ class ProtocolWireTest {
         }
     }
 
+    /**
+     * Checks trusted certificates, name matching and expiry separately from HTTP health status.
+     *
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the loopback peer or its measured protocol exchange fails
+     */
     @Test
     void trustedCertificateNameAndExpiryAreIndependentOfHealthStatus(@TempDir Path dir)
             throws Exception {
@@ -125,6 +156,13 @@ class ProtocolWireTest {
         }
     }
 
+    /**
+     * Drives a loopback SMTP or IMAP peer through its STARTTLS negotiation and handshake.
+     *
+     * @param ssl TLS context for the test peer and client
+     * @param method protocol operation to exercise
+     * @throws Exception if the loopback peer or its measured protocol exchange fails
+     */
     private void assertUpgrade(SSLContext ssl, ProtocolTarget.Method method) throws Exception {
         try (var endpoint = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
             var served = new java.util.concurrent.CompletableFuture<Void>();
@@ -174,6 +212,11 @@ class ProtocolWireTest {
         }
     }
 
+    /**
+     * Checks each supported DNS record type reports its selected public data and resolver.
+     *
+     * @throws Exception if the loopback peer or its measured protocol exchange fails
+     */
     @Test
     void allDnsKindsReportResolverAndSelectedPublicData() throws Exception {
         try (var server = new DatagramSocket(0, InetAddress.getLoopbackAddress())) {

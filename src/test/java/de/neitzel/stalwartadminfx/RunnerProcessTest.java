@@ -16,7 +16,17 @@ import java.time.*;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 
+/** Exercises the headless runner through a separate JVM and persistent check history. */
 class RunnerProcessTest {
+    /** Creates the fixture for one runner process test. */
+    RunnerProcessTest() {}
+
+    /**
+     * Starts and restarts a runner process and verifies that measurements continue without a desktop.
+     *
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the runner process or its persistent workspace cannot be exercised
+     */
     @Test
     void daemonMeasuresWithoutDesktopAndContinuesAfterProcessRestart(@TempDir Path dir)
             throws Exception {

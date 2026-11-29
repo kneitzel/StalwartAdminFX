@@ -13,7 +13,16 @@ import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 
+/** Exercises PKCE and state handling on the browser login's temporary loopback listener. */
 class BrowserLoginTest {
+    /** Creates the fixture for one browser callback test. */
+    BrowserLoginTest() {}
+
+    /**
+     * Checks the S256 challenge, rejects a mismatched state and accepts the approved code only once.
+     *
+     * @throws Exception if the loopback exchange, digest calculation or timed wait fails
+     */
     @Test
     void publicClientAcceptsExactlyOneMatchingLoopbackResponse() throws Exception {
         try (var login =
@@ -54,6 +63,14 @@ class BrowserLoginTest {
         }
     }
 
+    /**
+     * Sends a simulated browser callback and discards its body.
+     *
+     * @param web HTTP client acting as the browser
+     * @param target full callback URI including its query string
+     * @return HTTP status returned by the callback listener
+     * @throws Exception if the callback request fails or the calling thread is interrupted
+     */
     private int send(HttpClient web, String target) throws Exception {
         return web.send(
                         HttpRequest.newBuilder(URI.create(target)).GET().build(),

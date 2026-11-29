@@ -25,10 +25,22 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.*;
 
+/** Exercises telemetry source selection, access feedback and navigation in the docked tool. */
 @FxTest
 class TelemetryWorkspaceTest {
+    /** Creates the fixture for one telemetry workbench test. */
+    TelemetryWorkspaceTest() {}
+
+    /** Dockable identifier for the telemetry tool under test. */
     static final DockableId TOOL = new DockableId("telemetry");
 
+    /**
+     * Sends the configured telemetry JSON to the requesting HTTP client.
+     *
+     * @param e incoming HTTP exchange
+     * @param value telemetry response to serialize as JSON
+     * @throws IOException if the HTTP response cannot be written
+     */
     static void json(HttpExchange e, Object value) throws IOException {
         try (e) {
             var body = new Gson().toJson(value).getBytes(StandardCharsets.UTF_8);
@@ -37,6 +49,13 @@ class TelemetryWorkspaceTest {
         }
     }
 
+    /**
+     * Opens the bottom telemetry tool through the desktop command.
+     *
+     * @param app workbench owning the docked tools
+     * @param stage stage displaying the workbench
+     * @return content of the telemetry dockable
+     */
     static Parent open(Workspace app, Stage stage) {
         var bar = (MenuBar) ((BorderPane) stage.getScene().getRoot()).getTop();
         bar.getMenus().stream()
@@ -69,15 +88,34 @@ class TelemetryWorkspaceTest {
                 ? state.result().rows().stream().map(GridRow::model).toList() : List.of();
     }
 
+    /**
+     * Selects the requested telemetry source in the visible tool.
+     *
+     * @param panel root of the telemetry tool
+     * @param value telemetry source to select
+     */
     @SuppressWarnings("unchecked")
     static void source(Parent panel, Source value) {
         ((ComboBox<Source>) panel.lookup("#telemetrySource")).setValue(value);
     }
 
+    /**
+     * Reads source status from the telemetry panel.
+     *
+     * @param panel root of the telemetry tool
+     * @return displayed source status
+     */
     static String status(Parent panel) {
         return ((Label) panel.lookup("#telemetryStatus")).getText();
     }
 
+    /**
+     * Checks each telemetry source reports its own access state on a Community server.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void communityShowsIndependentSourceStatesInBottomDock(FxFixture fx, @TempDir Path dir)
             throws Exception {
@@ -201,6 +239,16 @@ class TelemetryWorkspaceTest {
         }
     }
 
+    /**
+     * Signs in to a fixture profile and waits for the desktop session to become usable.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param stage stage displaying the workbench
+     * @param dir isolated directory for the test workspace and its files
+     * @param profile server profile to authenticate
+     * @return authenticated desktop workbench
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     static Workspace login(FxFixture fx, Stage stage, Path dir, ServerProfile profile)
             throws Exception {
         new ServerProfiles(dir).save(profile);
@@ -218,6 +266,13 @@ class TelemetryWorkspaceTest {
         return workspace;
     }
 
+    /**
+     * Follows a queued delivery to its node-specific log event and back to the same message.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void followsQueueToExactNodeEventAndBack(FxFixture fx, @TempDir Path dir) throws Exception {
         try (var server = new ProfileSessionsTest.Server("sysLogGet")) {
@@ -419,6 +474,13 @@ class TelemetryWorkspaceTest {
         }
     }
 
+    /**
+     * Pauses and resumes an Enterprise stream and observes reconnection and upstream closure.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void liveEnterpriseStreamPausesReconnectsAndClosesUpstream(FxFixture fx, @TempDir Path dir)
             throws Exception {
@@ -512,6 +574,13 @@ class TelemetryWorkspaceTest {
         }
     }
 
+    /**
+     * Checks authenticated scraping and prevents negative rates after a counter reset.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void scrapeRefreshUsesDedicatedCredentialAndNeverDisplaysNegativeRate(
             FxFixture fx, @TempDir Path dir) throws Exception {
@@ -581,6 +650,13 @@ class TelemetryWorkspaceTest {
         }
     }
 
+    /**
+     * Opens a configured history link only on explicit user action in the owning profile.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void configuredHistoryLinkIsProfileBoundAndOpensOnlyOnUserAction(
             FxFixture fx, @TempDir Path dir) throws Exception {

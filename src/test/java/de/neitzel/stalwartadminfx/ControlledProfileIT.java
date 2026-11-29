@@ -27,6 +27,16 @@ import java.util.concurrent.TimeUnit;
 @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "STALWART_FX_FIXTURE", matches = ".+")
 @FxTest
 class ControlledProfileIT {
+    /** Creates the fixture for one profile sign-in test. */
+    ControlledProfileIT() {}
+
+    /**
+     * Signs in through the desktop with each restricted credential and checks the resulting permissions.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param directory isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void directoryAndQueueCredentialsCanSignInThroughTheDesktop(
             FxFixture fx, @TempDir Path directory) throws Exception {

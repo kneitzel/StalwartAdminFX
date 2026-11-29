@@ -28,8 +28,19 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+/** Exercises queue paging, permission feedback and the identity of an open message editor. */
 @FxTest
 class QueueWorkspaceTest {
+    /** Creates the fixture for one queue workbench test. */
+    QueueWorkspaceTest() {}
+
+    /**
+     * Writes a JSON reply to the requesting queue client.
+     *
+     * @param exchange incoming HTTP exchange
+     * @param body JSON payload returned to the queue client
+     * @throws IOException if the HTTP response cannot be written
+     */
     private static void json(HttpExchange exchange, Object body) throws IOException {
         try (exchange) {
             byte[] data = new Gson().toJson(body).getBytes(StandardCharsets.UTF_8);
@@ -38,6 +49,13 @@ class QueueWorkspaceTest {
         }
     }
 
+    /**
+     * Checks an open message retains its identity as its delivery attempts change.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void openMessageKeepsObjectIdentityWhenDeliveriesChange(FxFixture fx, @TempDir Path dir)
             throws Exception {
@@ -221,6 +239,13 @@ class QueueWorkspaceTest {
         }
     }
 
+    /**
+     * Loads only the requested page of messages and distinguishes an empty queue from denied access.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void pagesLoadOnlyTheirMessagesAndSeparateEmptyFromDenied(FxFixture fx, @TempDir Path dir)
             throws Exception {

@@ -29,6 +29,16 @@ import java.util.UUID;
 @FxTest
 @EnabledIfEnvironmentVariable(named = "STALWART_FX_FIXTURE", matches = ".+")
 class ControlledDirectoryIT {
+    /** Creates the fixture for one directory read test. */
+    ControlledDirectoryIT() {}
+
+    /**
+     * Signs in to the controlled Stalwart instance and inspects its active directory through the desktop.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param path isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void readsActiveDirectoryOnControlledServer(FxFixture fx, @TempDir Path path) throws Exception {
         var fixture = Path.of(System.getenv("STALWART_FX_FIXTURE"));

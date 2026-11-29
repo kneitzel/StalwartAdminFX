@@ -19,6 +19,15 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * Exercises qualified production writer, preflight and readback against a recording JMAP endpoint.
  */
 class DirectoryEditWireTest {
+    /** Creates the fixture for one registry edit test. */
+    DirectoryEditWireTest() {}
+
+    /**
+     * Verifies that partial refusal preserves the literal list recipients and memberships outside the
+     * edit.
+     *
+     * @throws Exception if the loopback registry or directory operation fails
+     */
     @Test
     void preservesLiteralListRecipientsAndUnrelatedMembershipsThroughPartialRefusal()
             throws Exception {
@@ -138,6 +147,12 @@ class DirectoryEditWireTest {
         }
     }
 
+    /**
+     * Installs the registry schema served by the loopback edit fixture.
+     *
+     * @param server loopback Stalwart server serving the schema
+     * @throws Exception if the schema fixture cannot be loaded or encoded
+     */
     static void installSchema(ProfileSessionsTest.Server server) throws Exception {
         var bytes =
                 Objects.requireNonNull(
@@ -164,6 +179,13 @@ class DirectoryEditWireTest {
                 });
     }
 
+    /**
+     * Serializes the fixture's registry response to the HTTP exchange.
+     *
+     * @param e incoming HTTP exchange
+     * @param result registry result to serialize
+     * @throws IOException if the HTTP response cannot be written
+     */
     static void respond(HttpExchange e, Object result) throws IOException {
         try (e) {
             var bytes =

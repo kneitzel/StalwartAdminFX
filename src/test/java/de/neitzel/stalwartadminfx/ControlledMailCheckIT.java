@@ -32,6 +32,16 @@ import java.util.*;
 @ExtendWith(FixtureTrust.class)
 @FxTest
 class ControlledMailCheckIT {
+    /** Creates the fixture for one mail route test. */
+    ControlledMailCheckIT() {}
+
+    /**
+     * Verifies internal delivery between the fixture mailboxes through the configured mail transports.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param directory isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void internalTwoMailboxRouteAcrossAllTransports(FxFixture fx, @TempDir Path directory)
             throws Exception {

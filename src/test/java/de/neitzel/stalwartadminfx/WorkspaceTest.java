@@ -30,12 +30,31 @@ import java.util.concurrent.Executors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+/** Exercises docking, draft preservation, layout recovery and profile-scoped check history. */
 @FxTest
 class WorkspaceTest {
+    /** Creates the fixture for one desktop workspace test. */
+    WorkspaceTest() {}
+
+    /** Dockable identifier of the domain notes editor. */
     private static final DockableId NOTE = new DockableId("domain-note");
 
+    /**
+     * Shown stage and the workspace owning its dockables.
+     *
+     * @param stage visible test stage
+     * @param app workbench attached to the stage
+     */
     record Session(Stage stage, Workspace app) { }
 
+    /**
+     * Opens a visible English-language workspace backed by the test directory.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param dir isolated directory for the test workspace and its files
+     * @return session containing the stage and workbench
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     private Session open(FxFixture fx, Path dir) throws Exception {
         WorkspaceFiles files = new WorkspaceFiles(dir);
         return fx.call(() -> {
@@ -46,15 +65,36 @@ class WorkspaceTest {
         });
     }
 
+    /**
+     * Requests a normal workbench shutdown and waits for a successful close result.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param session workbench session to close
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     private void close(FxFixture fx, Session session) throws Exception {
         var closing = fx.call(() -> session.app.docking().requestMainWindowClose());
         assertInstanceOf(CloseResult.Closed.class, await(closing));
     }
 
+    /**
+     * Waits up to ten seconds for an asynchronous docking close operation.
+     *
+     * @param result asynchronous docking close decision
+     * @return completed close outcome
+     * @throws Exception if the close fails, times out or is interrupted
+     */
     private CloseResult await(CompletionStage<CloseResult> result) throws Exception {
         return result.toCompletableFuture().get(10, TimeUnit.SECONDS);
     }
 
+    /**
+     * Checks initial area and tab counts, including both independent note editors.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void opensFourNamedAreasAndTwoIndependentEditors(FxFixture fx, @TempDir Path dir) throws Exception {
         var window = open(fx, dir);
@@ -67,6 +107,13 @@ class WorkspaceTest {
         close(fx, window);
     }
 
+    /**
+     * Moves and resets a draft editor, then exercises cancellation, saving and discarding on close.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void movingAndResettingKeepDraftUntilUserConsentsToClose(FxFixture fx, @TempDir Path dir) throws Exception {
         var window = open(fx, dir);
@@ -106,6 +153,13 @@ class WorkspaceTest {
         close(fx, window);
     }
 
+    /**
+     * Delays the layout write and checks both editors stay locked until shutdown succeeds or rolls back.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void shutdownLocksBothEditorsUntilLayoutWriteCompletes(FxFixture fx, @TempDir Path dir) throws Exception {
         var writes = Executors.newSingleThreadExecutor();
@@ -152,12 +206,26 @@ class WorkspaceTest {
         }
     }
 
+    /**
+     * Resolves a main-menu command in the supplied workbench window.
+     *
+     * @param window window containing the workbench under test
+     * @param id CSS ID of the requested control
+     * @return matching menu item
+     */
     private MenuItem command(Session window, String id) {
         var bar = (MenuBar) ((BorderPane) window.stage.getScene().getRoot()).getTop();
         return bar.getMenus().stream().flatMap(menu -> menu.getItems().stream())
                 .filter(item -> id.equals(item.getId())).findFirst().orElseThrow();
     }
 
+    /**
+     * Answers the visible close-confirmation dialog with the requested button role.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param answer role of the button to activate
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     private void answer(FxFixture fx, ButtonBar.ButtonData answer) throws Exception {
         fx.run(() -> {
             var dialog = Window.getWindows().stream().map(window -> window.getScene().getRoot())
@@ -167,6 +235,14 @@ class WorkspaceTest {
         });
     }
 
+    /**
+     * Checks an unreadable layout survives fallback startup until an explicit reset allows its
+     * replacement.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void explicitResetAllowsShutdownToReplaceUnreadableLayout(FxFixture fx, @TempDir Path dir) throws Exception {
         Path layout = dir.resolve("layout.json");
@@ -181,6 +257,13 @@ class WorkspaceTest {
         assertNotNull(new WorkspaceFiles(dir).saved());
     }
 
+    /**
+     * Checks floating windows retain workspace commands, keyboard shortcuts and language switching.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void floatingEditorProvidesWorkspaceCommandsAndShortcuts(FxFixture fx, @TempDir Path dir) throws Exception {
         var window = open(fx, dir);
@@ -203,6 +286,13 @@ class WorkspaceTest {
         close(fx, window);
     }
 
+    /**
+     * Reopens persisted manual check history and inspects the last successful stage and observation point.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void manuallyStartedCheckShowsLastSuccessfulStageAndPointAfterRestart(FxFixture fx, @TempDir Path dir) throws Exception {
         var first = open(fx, dir);
@@ -227,6 +317,13 @@ class WorkspaceTest {
         close(fx, second);
     }
 
+    /**
+     * Verifies that selecting a profile scopes both its manual run history and its retention limit.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void profileSelectionScopesManualRunHistoryAndRetention(FxFixture fx, @TempDir Path dir) throws Exception {
         Files.createDirectory(dir.resolve("archive"));
@@ -267,6 +364,13 @@ class WorkspaceTest {
         close(fx, first);
     }
 
+    /**
+     * Restores user preferences and fits saved bounds to the available screen.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void restoresPreferencesAndFitsRemovedDisplayBounds(FxFixture fx, @TempDir Path dir) throws Exception {
         var first = open(fx, dir);

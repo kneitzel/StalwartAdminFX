@@ -11,35 +11,67 @@ import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
 
+/** Exercises dependency ordering, uncertain outcomes and ownership checks during domain deletion. */
 class DomainDeletionTest {
+    /** Mutable registry snapshot shared by plan reads and simulated writes. */
     final DirectoryIndex.Data data = new DirectoryIndex.Data();
+    /** Effects actually dispatched to the simulated registry, in dispatch order. */
     final List<DeletionPlan.Step> sent = new CopyOnWriteArrayList<>();
+    /** Deletion progress notifications collected by the observer. */
     final List<DomainDeletion.View> events = new CopyOnWriteArrayList<>();
+    /** Whether the owning profile session is still current. */
     volatile boolean active = true;
+    /** Whether direct verification can prove a previously unresolved blocker is absent. */
     boolean verifiedMissing;
+    /** Simulates a registry reply for a dispatched step, including ambiguous outcomes. */
     java.util.function.Function<DeletionPlan.Step, RegistryWriteResult> reply = s -> applied(s);
+    /** Fixture access adapter exposing the mutable snapshot and recorded writes to the deletion controller. */
     final DomainDeletion.Access access =
             new DomainDeletion.Access() {
+                /**
+                 * Rebuilds the preview from current fixture data.
+                 *
+                 * @return fresh deletion plan
+                 */
                 public DeletionPlan read() {
                     return plan();
                 }
 
+                /**
+                 * Rechecks a blocker directly when possible and otherwise consults the current snapshot.
+                 *
+                 * @param step selected effect in the deletion plan
+                 * @param plan current deletion preview
+                 * @return observed state of the selected step
+                 */
                 @Override public DeletionPlan.Observation verify(DeletionPlan.Step step, DeletionPlan plan) {
                     if (step.effect()==DeletionPlan.Effect.BLOCKER)
                         return verifiedMissing && step.key().equals("x:Account") ? DeletionPlan.Observation.ABSENT : DeletionPlan.Observation.INCONCLUSIVE;
                     return plan.observe(step);
                 }
 
+                /**
+                 * Checks whether the fixture's owning session remains active.
+                 *
+                 * @return whether writes can still use this session
+                 */
                 public boolean current() {
                     return active;
                 }
 
+                /**
+                 * Records one dispatch and obtains the simulated registry reply asynchronously.
+                 *
+                 * @param step selected effect in the deletion plan
+                 * @return future registry outcome
+                 */
                 public CompletableFuture<RegistryWriteResult> write(DeletionPlan.Step step) {
                     sent.add(step);
                     return CompletableFuture.supplyAsync(() -> reply.apply(step));
                 }
             };
 
+    /** Seeds a disposable domain, an owned group and a foreign account with references to both. */
     DomainDeletionTest() {
         data.defaultDomain = "else";
         data.settingsKnown = true;
@@ -65,6 +97,11 @@ class DomainDeletionTest {
                         Map.of("4", alias)));
     }
 
+    /**
+     * Builds a fully loaded deletion preview from the mutable fixture snapshot.
+     *
+     * @return current plan for the disposable domain
+     */
     DeletionPlan plan() {
         return new DeletionPlan(
                 "d",
@@ -81,10 +118,26 @@ class DomainDeletionTest {
                 p -> true);
     }
 
+    /**
+     * Constructs a registry reference to a domain.
+     *
+     * @param id registry domain ID
+     * @return typed domain reference
+     */
     static DirectoryReference ref(String id) {
         return new DirectoryReference("x:Domain", id);
     }
 
+    /**
+     * Creates a fixture account with the selected primary domain, memberships and aliases.
+     *
+     * @param id registry account ID
+     * @param type registry account variant
+     * @param domain registry ID of the account's primary domain
+     * @param groups group memberships assigned to the account
+     * @param aliases aliases keyed by their registry storage keys
+     * @return fixture account
+     */
     static DirectoryAccount account(
             String id,
             String type,
@@ -95,6 +148,12 @@ class DomainDeletionTest {
                 id, type, id, id + "@test", ref(domain), null, null, groups, aliases, null, null);
     }
 
+    /**
+     * Applies a supported deletion effect to the mutable snapshot.
+     *
+     * @param step selected effect in the deletion plan
+     * @return acknowledgement for the affected object
+     */
     RegistryWriteResult applied(DeletionPlan.Step step) {
         var u = data.accounts.get("u");
         switch (step.effect()) {
@@ -112,6 +171,11 @@ class DomainDeletionTest {
                 RegistryWriteResult.Status.APPLIED, step.id(), null, List.of());
     }
 
+    /**
+     * Checks that only approved relationships are removed before owned objects and finally the domain.
+     *
+     * @throws Exception if the asynchronous deletion run cannot complete
+     */
     @Test
     void deletesOnlySelectedRelationshipsThenOwnedObjectsAndDomainLast() throws Exception {
         var run = new DomainDeletion(access, events::add);
@@ -136,6 +200,11 @@ class DomainDeletionTest {
                         .count());
     }
 
+    /**
+     * Prevents replay of ambiguous writes and unchecked dependencies.
+     *
+     * @throws Exception if the asynchronous deletion run cannot complete
+     */
     @Test
     void unknownAndUnseenLinksDoNotReplay() throws Exception {
         data.accounts.clear();
@@ -167,6 +236,12 @@ class DomainDeletionTest {
         assertEquals(2, sent.size());
     }
 
+    /**
+     * Preserves a foreign account's alias as a locked dependency when its variant cannot be handled
+     * safely.
+     *
+     * @throws Exception if the asynchronous deletion run cannot complete
+     */
     @Test void unknownForeignAccountVariantMakesItsAliasAnExplicitLockedDependency() throws Exception {
         var external=data.accounts.get("u");
         data.accounts.put("u",account("u","FutureVariant","else",Set.of(),external.aliases()));
@@ -177,6 +252,11 @@ class DomainDeletionTest {
         assertTrue(sent.stream().noneMatch(step->step.domain() || step.id().equals("u")));
     }
 
+    /**
+     * Rechecks an unresolved registry blocker and unlocks deletion only after a direct absence result.
+     *
+     * @throws Exception if the asynchronous deletion run cannot complete
+     */
     @Test void previouslyUnresolvableServerBlockerClearsOnlyAfterDirectNotFound() throws Exception {
         data.accounts.clear();
         var run=new DomainDeletion(access,events::add);
@@ -189,6 +269,11 @@ class DomainDeletionTest {
         assertEquals(2,sent.size());assertFalse(data.domains.containsKey("d"));
     }
 
+    /**
+     * Protects the default domain and rejects changes to an object's ownership after preview.
+     *
+     * @throws Exception if the asynchronous deletion run cannot complete
+     */
     @Test
     void protectsDefaultDomainAndRejectsChangedOwnership() throws Exception {
         var run = new DomainDeletion(access, events::add);
@@ -206,6 +291,11 @@ class DomainDeletionTest {
         assertTrue(data.accounts.containsKey("g"));
     }
 
+    /**
+     * Verifies cancellation and duplicate starts cannot dispatch the same effect twice.
+     *
+     * @throws Exception if the asynchronous deletion run cannot complete
+     */
     @Test
     void cancellationAndDoubleStartDoNotDispatchAnotherEffect() throws Exception {
         var started = new CountDownLatch(1);
@@ -235,6 +325,11 @@ class DomainDeletionTest {
         assertTrue(data.domains.containsKey("d"));
     }
 
+    /**
+     * Keeps indirectly linked users as optional membership edits ahead of destructive steps.
+     *
+     * @throws Exception if the asynchronous deletion run cannot complete
+     */
     @Test
     void linkedUserBecomesUnselectedMembershipAtTheFront() throws Exception {
         var user = data.accounts.get("u");
@@ -280,6 +375,11 @@ class DomainDeletionTest {
 
     }
 
+    /**
+     * Simulates logout during a pending write and preserves the domain with the write marked unknown.
+     *
+     * @throws Exception if the asynchronous deletion run cannot complete
+     */
     @Test
     void logoutDuringAWriteLeavesAnUnknownRowAndPreservesTheRemainingDomain() throws Exception {
         var run = new DomainDeletion(access, events::add);
@@ -311,6 +411,11 @@ class DomainDeletionTest {
                 run.view().rows().stream()
                         .noneMatch(row -> !row.step().domain() && row.selected()));
     }
+    /**
+     * Resumes after readback confirms an applied write whose acknowledgement was lost.
+     *
+     * @throws Exception if the asynchronous deletion run cannot complete
+     */
     @Test
     void resumesAfterAConfirmedStepAndAnAppliedWriteWithALostReply() throws Exception {
         var inFlight = new CountDownLatch(1);

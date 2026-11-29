@@ -36,6 +36,17 @@ import java.util.concurrent.ConcurrentHashMap;
 @EnabledIfEnvironmentVariable(named = "STALWART_FX_FIXTURE", matches = ".+")
 @EnabledIfEnvironmentVariable(named = "STALWART_DOMAIN_SETUP_WRITE", matches = "1")
 class ControlledDomainSetupIT {
+    /** Creates the fixture for one domain setup test. */
+    ControlledDomainSetupIT() {}
+
+    /**
+     * Creates a disposable domain, observes failing DNS checks, corrects the answers and reruns the
+     * selected step.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param tmp isolated directory for the domain setup test
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void createsDomainMeasuresWrongThenCorrectedRecordsAndReturnsToSelectedStep(
             FxFixture fx, @TempDir Path tmp) throws Exception {
@@ -194,10 +205,24 @@ class ControlledDomainSetupIT {
         }
     }
 
-    /** Public stable identifiers of one auto-provisioned fixture key. */
+    /**
+     * Public stable identifiers of one auto-provisioned fixture key.
+     *
+     * @param id registry ID of the signing key
+     * @param domain owning domain ID
+     * @param type signing algorithm reported by the registry
+     * @param selector DNS selector belonging to the key
+     */
     record KeyIdentity(String id, String domain, String type, String selector) {}
 
-    /** Reads the exact public identities currently bound to a disposable domain. */
+    /**
+     * Reads the exact public identities currently bound to a disposable domain.
+     *
+     * @param dir authenticated directory reader for the fixture server
+     * @param id registry ID of the disposable domain
+     * @param selected key IDs to read directly, or null to query keys belonging to the domain
+     * @return observed identities indexed by registry key ID
+     */
     private static Map<String, KeyIdentity> keys(
             StalwartDirectory dir, String id, List<String> selected) {
         if (selected == null) {
@@ -222,7 +247,14 @@ class ControlledDomainSetupIT {
         return Map.copyOf(result);
     }
 
-    /** Captures only the expected RSA and Ed25519 keys created with this fixture domain. */
+    /**
+     * Captures only the expected RSA and Ed25519 keys created with this fixture domain.
+     *
+     * @param owner authenticated session owning the disposable domain
+     * @param id registry ID of that domain
+     * @return recorded identities of both automatically provisioned signing keys
+     * @throws Exception if a fixture read or polling delay cannot complete
+     */
     private static Map<String, KeyIdentity> captureKeys(ProfileSessions.Context owner, String id)
             throws Exception {
         var dir =
@@ -243,7 +275,14 @@ class ControlledDomainSetupIT {
         throw new AssertionError("Automatic signing key identities could not be established");
     }
 
-    /** Refuses cleanup of any new, changed or cross-domain key before the first deletion. */
+    /**
+     * Refuses cleanup of any new, changed or cross-domain key before the first deletion.
+     *
+     * @param owned identities captured when the fixture domain was created
+     * @param scoped keys currently returned by the domain-scoped query
+     * @param direct keys currently returned by direct reads of the recorded IDs
+     * @return IDs present in both current reads and matching the recorded identities
+     */
     static List<String> removable(
             Map<String, KeyIdentity> owned,
             Map<String, KeyIdentity> scoped,
@@ -255,6 +294,14 @@ class ControlledDomainSetupIT {
         return List.copyOf(scoped.keySet());
     }
 
+    /**
+     * Removes recorded signing keys and the disposable domain after reconfirming their identities.
+     *
+     * @param owner authenticated fixture session that owns the disposable domain
+     * @param id registry ID of the disposable domain
+     * @param name expected domain name recorded at creation
+     * @param ownedKeys signing key identities recorded immediately after domain creation
+     */
     private static void cleanup(
             ProfileSessions.Context owner,
             String id,
@@ -297,14 +344,33 @@ class ControlledDomainSetupIT {
                 writer.destroy(RegistryWriter.Kind.DOMAIN, id).join().status());
     }
 
+    /**
+     * Fires a setup action by its CSS ID.
+     *
+     * @param root root of the fixture view containing the control
+     * @param id CSS ID of the requested control
+     */
     private static void click(Parent root, String id) {
         ((Button) root.lookup("#" + id)).fire();
     }
 
+    /**
+     * Fills a named text input in the setup dialog.
+     *
+     * @param root root of the fixture view containing the control
+     * @param id CSS ID of the requested control
+     * @param value value to display in the field
+     */
     private static void field(Parent root, String id, String value) {
         ((TextField) root.lookup("#" + id)).setText(value);
     }
 
+    /**
+     * Locates a visible window by a control in its content.
+     *
+     * @param id CSS ID of the requested control
+     * @return root containing the requested control
+     */
     private static Parent window(String id) {
         return Window.getWindows().stream()
                 .filter(Window::isShowing)
@@ -314,11 +380,27 @@ class ControlledDomainSetupIT {
                 .orElseThrow();
     }
 
+    /**
+     * Reads the step list displayed in the setup window.
+     *
+     * @param p root of the domain setup dialog
+     * @return visible setup steps in display order
+     */
     @SuppressWarnings("unchecked")
     private static List<DomainSetupWindow.Row> items(Parent p) {
         return ((ListView<DomainSetupWindow.Row>) p.lookup("#setupSteps")).getItems();
     }
 
+    /**
+     * Runs one setup check and waits for the expected outcome.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param p root of the domain setup dialog
+     * @param key identifier of the setup step to run
+     * @param expected expected setup-row outcome after completion
+     * @return updated row for that check
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @SuppressWarnings("unchecked")
     private static DomainSetupWindow.Row perform(
             FxFixture fx, Parent p, String key, String expected) throws Exception {
@@ -343,10 +425,18 @@ class ControlledDomainSetupIT {
                 () -> items(p).stream().filter(r -> r.key().equals(key)).findFirst().orElseThrow());
     }
 
+    /** Loopback DNS responder whose MX and TXT answers can be changed between setup checks. */
     private static final class TestDns implements AutoCloseable {
+        /** UDP listener serving the fixture zone. */
         final DatagramSocket socket;
+        /** DNS records indexed by fully qualified name and record type. */
         final Map<String, List<String>> answers = new ConcurrentHashMap<>();
 
+        /**
+         * Starts the UDP listener and dispatches fixture answers on a virtual thread.
+         *
+         * @throws IOException if the loopback listener cannot bind
+         */
         TestDns() throws IOException {
             socket = new DatagramSocket(0, InetAddress.ofLiteral("127.0.0.1"));
             Thread.startVirtualThread(
@@ -389,6 +479,7 @@ class ControlledDomainSetupIT {
                     });
         }
 
+        /** Closes the UDP socket so the responder exits. */
         @Override
         public void close() {
             socket.close();

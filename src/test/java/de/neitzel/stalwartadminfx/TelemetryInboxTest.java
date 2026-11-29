@@ -2,7 +2,12 @@ package de.neitzel.stalwartadminfx;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
+/** Exercises bounded frame buffering and FX callback scheduling for live telemetry. */
 class TelemetryInboxTest {
+    /** Creates the fixture for one live telemetry buffering test. */
+    TelemetryInboxTest() {}
+
+    /** Floods the inbox, checks its retained tail and gap marker, then closes it before a queued callback runs. */
     @Test void boundsQueuedFxTasksAndFramesAndDropsCallbacksAfterClosure() {
         var scheduled=new ArrayList<Runnable>();
         var seen=new ArrayList<Integer>();

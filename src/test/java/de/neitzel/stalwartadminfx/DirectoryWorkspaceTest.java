@@ -24,8 +24,21 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.zip.GZIPOutputStream;
 
+/** Exercises directory projections, navigation and profile isolation through the desktop workbench. */
 @FxTest
 class DirectoryWorkspaceTest {
+    /** Creates the fixture for one directory workbench test. */
+    DirectoryWorkspaceTest() {}
+
+    /**
+     * Omits one projected relationship field and checks how its source is reported as incomplete.
+     *
+     * @param type registry type containing the projected property
+     * @param id object whose projection is incomplete
+     * @param field projected property to omit from the fixture response
+     * @param source expected directory source marked incomplete
+     * @throws Exception if the directory fixture or its asynchronous read fails
+     */
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
         "x:Account,a,name,ACCOUNT", "x:Account,a,memberGroupIds,ACCOUNT",
@@ -77,6 +90,11 @@ class DirectoryWorkspaceTest {
         }
     }
 
+    /**
+     * Builds the display address from the projected name and primary domain when the server omits it.
+     *
+     * @throws Exception if the directory fixture or its asynchronous read fails
+     */
     @Test
     void missingComputedEmailAddressUsesTheProjectedNameAndPrimaryDomain() throws Exception {
         try (var server = new ProfileSessionsTest.Server("sysDomainQuery");
@@ -102,6 +120,13 @@ class DirectoryWorkspaceTest {
         }
     }
 
+    /**
+     * Follows a stored recipient through a domain alias while preserving independent detail editors.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param path isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void navigatesStoredRecipientViaDomainAliasAndRetainsIndependentDetailTabs(
             FxFixture fx, @TempDir Path path) throws Exception {
@@ -255,6 +280,13 @@ class DirectoryWorkspaceTest {
         }
     }
 
+    /**
+     * Checks domain activation, default status, tasks, signing selectors and cross-domain alias ownership.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param path isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void domainEditorShowsStandardActivationJobsSelectorsAndForeignOwner(
             FxFixture fx, @TempDir Path path) throws Exception {
@@ -318,6 +350,13 @@ class DirectoryWorkspaceTest {
         }
     }
 
+    /**
+     * Cancels a blocked directory source and retains rows confirmed by earlier reads.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param path isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void cancellingWhileNextSourceIsWaitingKeepsConfirmedDataVisible(
             FxFixture fx, @TempDir Path path) throws Exception {
@@ -375,6 +414,13 @@ class DirectoryWorkspaceTest {
         }
     }
 
+    /**
+     * Delays an old profile's response and checks that it cannot overwrite another profile's editor.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param path isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void delayedDomainReadCannotReplaceAnotherProfilesEditorWithTheSameWireId(
             FxFixture fx, @TempDir Path path) throws Exception {
@@ -479,6 +525,14 @@ class DirectoryWorkspaceTest {
         }
     }
 
+    /**
+     * Selects the profile, signs in with the fixture key and waits for directory access.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param window window containing the workbench under test
+     * @param profile server profile to authenticate
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     private static void login(FxFixture fx, Window window, ServerProfile profile) throws Exception {
         fx.run(
                 () -> {
@@ -503,6 +557,12 @@ class DirectoryWorkspaceTest {
                                         .equals(profile.id()));
     }
 
+    /**
+     * Takes a snapshot of the rows currently displayed in the directory editor.
+     *
+     * @param window window containing the workbench under test
+     * @return displayed detail rows
+     */
     private static List<DirectoryIndex.Detail> detailValues(Window window) {
         @SuppressWarnings("unchecked")
         var list =
@@ -511,6 +571,12 @@ class DirectoryWorkspaceTest {
         return List.copyOf(list.getItems());
     }
 
+    /**
+     * Counts docked tabs across all windows and groups.
+     *
+     * @param w window containing the directory workbench
+     * @return number of dockables in the saved layout model
+     */
     private static int countTabs(Window w) {
         return w.workspace.docking().layout().windows().stream()
                 .flatMap(win -> win.areas().stream())
@@ -519,12 +585,28 @@ class DirectoryWorkspaceTest {
                 .sum();
     }
 
+    /**
+     * Selects the directory kind filter used by the next search.
+     *
+     * @param window window containing the workbench under test
+     * @param kind directory object kind to select
+     */
     private static void selectKind(Window window, String kind) {
         @SuppressWarnings("unchecked")
         var box = (ComboBox<String>) window.stage.getScene().lookup("#directoryKind");
         box.setValue(kind);
     }
 
+    /**
+     * Opens a record only after the filtered grid returns its expected key.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param window window containing the workbench under test
+     * @param kind directory object kind to select
+     * @param term directory search text
+     * @param key expected key of the single filtered grid row
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     private static void openRecord(
             FxFixture fx, Window window, String kind, String term, String key) throws Exception {
         fx.run(() -> button(window, "openDirectory").fire());
@@ -564,17 +646,44 @@ class DirectoryWorkspaceTest {
         await(fx, () -> window.stage.getScene().lookup("#directoryDetails") != null);
     }
 
+    /**
+     * Visible stage and workbench sharing the fixture's directory session.
+     *
+     * @param stage visible test stage
+     * @param workspace workbench attached to the stage
+     */
     private record Window(Stage stage, Workspace workspace) {}
 
+    /**
+     * Finds a button in the directory workbench by CSS ID.
+     *
+     * @param w window containing the directory workbench
+     * @param id CSS ID of the requested control
+     * @return matching button
+     */
     private static Button button(Window w, String id) {
         return (Button) w.stage.getScene().lookup("#" + id);
     }
 
+    /**
+     * Reads a label in the workbench, tolerating views in which the label is absent.
+     *
+     * @param w window containing the directory workbench
+     * @param id CSS ID of the requested control
+     * @return label text, or an empty string for a missing label
+     */
     private static String text(Window w, String id) {
         var n = w.stage.getScene().lookup("#" + id);
         return n instanceof Label l ? l.getText() : "";
     }
 
+    /**
+     * Polls the supplied condition on the FX thread until it succeeds or the test deadline elapses.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param condition FX-thread predicate that signals completion
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     private static void await(FxFixture fx, BooleanSupplier condition) throws Exception {
         long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(12);
         while (System.nanoTime() < end) {
@@ -584,21 +693,53 @@ class DirectoryWorkspaceTest {
         fail("Timed out waiting for directory UI");
     }
 
+    /**
+     * Synchronization point that holds one JMAP method until the test releases it.
+     *
+     * @param method JMAP method to suspend
+     * @param entered signals that the request reached the server
+     * @param release allows the server to return the response
+     */
     private record Delay(
             String method,
             java.util.concurrent.CountDownLatch entered,
             java.util.concurrent.CountDownLatch release) {}
 
+    /**
+     * Serves the loopback directory with the requested task visibility.
+     *
+     * @param s loopback Stalwart server exposing the directory
+     * @param tasks whether the fixture exposes the task source
+     * @throws Exception if the loopback directory fixture cannot be installed
+     */
     private static void serveDirectory(ProfileSessionsTest.Server s, boolean tasks)
             throws Exception {
         serveDirectory(s, tasks, null);
     }
 
+    /**
+     * Serves the loopback directory and optionally blocks one method for a cancellation or profile-switch
+     * test.
+     *
+     * @param s loopback Stalwart server exposing the directory
+     * @param tasks whether the fixture exposes the task source
+     * @param delay optional method barrier for holding a read in flight
+     * @throws Exception if the loopback directory fixture cannot be installed
+     */
     private static void serveDirectory(ProfileSessionsTest.Server s, boolean tasks, Delay delay)
             throws Exception {
         serveDirectory(s, tasks, delay, (type, record) -> {});
     }
 
+    /**
+     * Serves directory rows after applying the test's projection adjustment to each response object.
+     *
+     * @param s loopback Stalwart server exposing the directory
+     * @param tasks whether the fixture exposes the task source
+     * @param delay optional method barrier for holding a read in flight
+     * @param projection adjustment to apply to a registry row before serialization
+     * @throws Exception if the loopback directory fixture cannot be installed
+     */
     private static void serveDirectory(
             ProfileSessionsTest.Server s,
             boolean tasks,
@@ -868,6 +1009,13 @@ class DirectoryWorkspaceTest {
                 });
     }
 
+    /**
+     * Writes the fixture response to the requesting HTTP client.
+     *
+     * @param e incoming HTTP exchange
+     * @param data response body sent by the directory fixture
+     * @throws IOException if the HTTP response cannot be written
+     */
     private static void send(HttpExchange e, String data) throws IOException {
         try (e) {
             var b = data.getBytes(StandardCharsets.UTF_8);

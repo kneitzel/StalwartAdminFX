@@ -13,6 +13,14 @@ import java.util.concurrent.atomic.AtomicReference;
  * Observes cancellation of the actual HTTP response when the domain setup worker is interrupted.
  */
 class DomainSetupCancellationTest {
+    /** Creates the fixture for one setup cancellation test. */
+    DomainSetupCancellationTest() {}
+
+    /**
+     * Interrupts an outstanding setup read and checks closure of the pending JMAP exchange.
+     *
+     * @throws Exception if the loopback read or cancellation coordination fails
+     */
     @Test
     void interruptionClosesThePendingJmapReadOnTheWire() throws Exception {
         var opened = new CountDownLatch(1);

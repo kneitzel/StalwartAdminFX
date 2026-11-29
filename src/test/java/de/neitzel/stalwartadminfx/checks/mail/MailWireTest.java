@@ -18,18 +18,41 @@ import java.util.concurrent.*;
 
 import javax.net.ssl.SSLContext;
 
+/** Exercises mail submission at the boundary between SMTP peer replies and delivery evidence. */
 class MailWireTest {
+    /** Creates the fixture for one SMTP submission test. */
+    MailWireTest() {}
+
+    /**
+     * Drops the final SMTP reply and checks that the submission remains ambiguous and is never replayed.
+     *
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if fixture TLS, the SMTP peer or the check engine fails
+     */
     @Test
     void lostSmtpFinalReplyCannotBeRetriedOrReportedAsRejection(@TempDir Path dir)
             throws Exception {
         verifySmtpPeer(dir, true);
     }
 
+    /**
+     * Checks that an SMTP peer without authentication cannot establish a sender-login result.
+     *
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if fixture TLS, the SMTP peer or the check engine fails
+     */
     @Test
     void smtpWithoutAuthenticationCannotProduceASenderLogin(@TempDir Path dir) throws Exception {
         verifySmtpPeer(dir, false);
     }
 
+    /**
+     * Runs the submission check against a loopback SMTP peer with configurable authentication.
+     *
+     * @param dir isolated directory for the test workspace and its files
+     * @param auth whether the SMTP peer advertises authentication
+     * @throws Exception if fixture TLS, the SMTP peer or the check engine fails
+     */
     private static void verifySmtpPeer(Path dir, boolean auth) throws Exception {
         var tls = LoopbackTls.create(dir);
         var previous = SSLContext.getDefault();

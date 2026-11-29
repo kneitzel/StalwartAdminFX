@@ -22,6 +22,17 @@ import java.util.*;
 @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "STALWART_FX_FIXTURE", matches = ".+")
 @FxTest
 class ControlledTelemetryIT {
+    /** Creates the fixture for one Community telemetry test. */
+    ControlledTelemetryIT() {}
+
+    /**
+     * Checks log timestamps and the unavailable Enterprise sources using an authenticated Community
+     * server.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void authenticatedCommunityNodeSuppliesRealLogTimesAndRejectsEnterprise(
             FxFixture fx, @TempDir Path dir) throws Exception {

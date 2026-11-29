@@ -15,18 +15,38 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.GZIPOutputStream;
 
+/** Exercises OAuth rotation, revoked permissions and isolation of requests across server profiles. */
 class ProfileSessionsTest {
+    /** Creates the fixture for one session isolation test. */
+    ProfileSessionsTest() {}
+
     /** Independent Stalwart HTTP fixture with identical account IDs on both origins. */
     static final class Server implements AutoCloseable {
+        /** Loopback HTTP server for this fixture origin. */
         final HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        /** Base URI advertised by this Stalwart fixture. */
         final URI origin = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
-        final CountDownLatch queried = new CountDownLatch(1), release = new CountDownLatch(1);
+        /** Signals that a delayed JMAP query reached the server. */
+        final CountDownLatch queried = new CountDownLatch(1);
+        /** Allows a previously suspended JMAP request to complete. */
+        final CountDownLatch release = new CountDownLatch(1);
+        /** Makes protected endpoints reject the test credential when set. */
         final AtomicBoolean revoked = new AtomicBoolean();
+        /** Makes schema reads fail after a successful token exchange. */
         final AtomicBoolean schemaUnavailable = new AtomicBoolean();
+        /** Refresh token returned by the next grant, or null to omit it. */
         volatile String issuedRefresh = "newRefresh";
+        /** Access-token lifetime in seconds returned by the token endpoint. */
         volatile int lifetime = 100;
+        /** Recorded form bodies submitted to the token endpoint. */
         final List<String> tokenRequests = new CopyOnWriteArrayList<>();
 
+        /**
+         * Starts a loopback Stalwart endpoint advertising the supplied permission.
+         *
+         * @param permission permission published by the fixture account
+         * @throws Exception if the HTTP fixture or compressed schema cannot be initialized
+         */
         Server(String permission) throws Exception {
             var bytes = new ByteArrayOutputStream();
             try (var zip = new GZIPOutputStream(bytes)) {
@@ -103,11 +123,17 @@ class ProfileSessionsTest {
             server.start();
         }
 
+        /**
+         * Constructs a desktop profile for this fixture origin.
+         *
+         * @return fixture server profile
+         */
         ServerProfile profile() {
             return new ServerProfile(
                     UUID.randomUUID(), "Mail", "test", origin, ServerProfile.Method.API_KEY, "");
         }
 
+        /** Releases any delayed request and stops the HTTP server. */
         @Override
         public void close() {
             release.countDown();
@@ -115,6 +141,11 @@ class ProfileSessionsTest {
         }
     }
 
+    /**
+     * Checks the PKCE verifier exchange and that only the rotated refresh token reaches the vault.
+     *
+     * @throws Exception if the HTTP fixture or the asynchronous credential flow fails
+     */
     @Test
     void oauthCodeUsesOriginalVerifierAndOnlyRotatedRefreshTokenIsSaved() throws Exception {
         var secrets = new HashMap<String, String>();
@@ -173,22 +204,50 @@ class ProfileSessionsTest {
         }
     }
 
+    /**
+     * Adapts an in-memory credential map to the vault interface.
+     *
+     * @param secrets in-memory credential store keyed by profile identity
+     * @return map-backed test vault
+     */
     static CredentialVault vault(Map<String, String> secrets) {
         return new CredentialVault() {
+            /**
+             * Retrieves the credential stored for one profile.
+             *
+             * @param id profile identity used as the vault key
+             * @return stored credential or null if absent
+             */
             public String read(String id) {
                 return secrets.get(id);
             }
 
+            /**
+             * Replaces the credential associated with one profile.
+             *
+             * @param id profile identity used as the vault key
+             * @param value credential to store
+             */
             public void save(String id, String value) {
                 secrets.put(id, value);
             }
 
+            /**
+             * Removes a profile's credential from the fixture vault.
+             *
+             * @param id profile identity used as the vault key
+             */
             public void remove(String id) {
                 secrets.remove(id);
             }
         };
     }
 
+    /**
+     * Retains a rotated credential when fetching the schema later fails.
+     *
+     * @throws Exception if the HTTP fixture or the asynchronous credential flow fails
+     */
     @Test
     void rotatedCredentialSurvivesSubsequentSchemaOutage() throws Exception {
         var secrets = new ConcurrentHashMap<String, String>();
@@ -225,6 +284,12 @@ class ProfileSessionsTest {
         }
     }
 
+    /**
+     * Simulates browser approval through the authorization URL's registered loopback callback.
+     *
+     * @param authorization authorization URI produced by the browser flow
+     * @throws Exception if the authorization callback cannot be delivered
+     */
     static void approve(URI authorization) throws Exception {
         var query = form(authorization.getRawQuery());
         try (var client = java.net.http.HttpClient.newHttpClient()) {
@@ -240,6 +305,12 @@ class ProfileSessionsTest {
         }
     }
 
+    /**
+     * Decodes a URL-encoded OAuth form.
+     *
+     * @param encoded URL-encoded form data
+     * @return decoded field names and values
+     */
     private static Map<String, String> form(String encoded) {
         var values = new HashMap<String, String>();
         for (var entry : encoded.split("&")) {
@@ -249,6 +320,11 @@ class ProfileSessionsTest {
         return values;
     }
 
+    /**
+     * Blocks a delayed request from populating a session after a switch to an identically named account.
+     *
+     * @throws Exception if the HTTP fixture or the asynchronous credential flow fails
+     */
     @Test
     void staleRequestsCannotPopulateAnIdenticalAccountAfterSwitch() throws Exception {
         try (var a = new Server("sysDomainQuery");

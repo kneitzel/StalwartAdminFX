@@ -18,7 +18,17 @@ import static de.neitzel.stalwartadminfx.checks.CheckPlan.*;
 import static de.neitzel.stalwartadminfx.checks.CheckRun.Status.*;
 import static org.junit.jupiter.api.Assertions.*;
 
+/** Exercises check isolation, resource cleanup and persistence of terminal run outcomes. */
 class CheckEngineTest {
+    /** Creates the fixture for one check history test. */
+    CheckEngineTest() {}
+
+    /**
+     * Persists stage summaries and missing measurements while keeping private probe data out of history.
+     *
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the engine, history store or asynchronous run fails
+     */
     @Test
     void recordsSuccessfulStageAndMissingMeasurementWithoutPersistingProbeData(@TempDir Path dir) throws Exception {
         UUID profile = UUID.randomUUID();
@@ -41,6 +51,12 @@ class CheckEngineTest {
         }
     }
 
+    /**
+     * Cancels one profile and expires another, checking independent outcomes and cleanup.
+     *
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the engine, history store or asynchronous run fails
+     */
     @Test
     void simultaneousProfilesCancelOrExpireIndependentlyAndReleaseProbeResources(@TempDir Path dir) throws Exception {
         try (var engine = new CheckEngine(dir, Clock.systemUTC())) {
@@ -68,6 +84,12 @@ class CheckEngineTest {
         }
     }
 
+    /**
+     * Recovers the last durable phase and applies the retention limit of each profile.
+     *
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the engine, history store or asynchronous run fails
+     */
     @Test
     void recoversLastDurablePhaseAndHonorsEachProfilesRetention(@TempDir Path dir) throws Exception {
         UUID keep = UUID.randomUUID();
@@ -106,6 +128,12 @@ class CheckEngineTest {
         }
     }
 
+    /**
+     * Retries a failed terminal persistence operation without rerunning its probe.
+     *
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the engine, history store or asynchronous run fails
+     */
     @Test
     void retriesFailedTerminalWriteWithoutRepeatingTheProbe(@TempDir Path dir) throws Exception {
         var entered = new CountDownLatch(1);

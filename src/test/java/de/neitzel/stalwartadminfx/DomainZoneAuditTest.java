@@ -6,7 +6,16 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
+/** Exercises DNS zone comparisons and ownership checks for generated signing keys. */
 class DomainZoneAuditTest {
+    /** Creates the fixture for one zone audit test. */
+    DomainZoneAuditTest() {}
+
+    /**
+     * Compares MX and split DKIM TXT answers across repeated audits against the same expected zone.
+     *
+     * @throws Exception if the zone fixture or DNS comparison cannot be evaluated
+     */
     @Test
     void comparesRealMxAndSplitDkimTxtAndRerunsWithoutChangingTheExpectedRecords()
             throws Exception {
@@ -32,6 +41,11 @@ class DomainZoneAuditTest {
         assertEquals(DomainZoneAudit.State.MISSING, dkim.compare(List.of()).state());
     }
 
+    /**
+     * Parses multiline RSA data and keeps the full set of MX answers visible on mismatch.
+     *
+     * @throws Exception if the zone fixture or DNS comparison cannot be evaluated
+     */
     @Test
     void parsesMultilineRsaAndRetainsAllMxRecordsWhenOneDisagrees() throws Exception {
         var records =
@@ -54,6 +68,11 @@ class DomainZoneAuditTest {
                 records.getLast().compare(List.of("\"v=DKIM1; k=rsa; p=ABCD\"")).state());
     }
 
+    /**
+     * Distinguishes unrelated TXT records from conflicting mail policy records.
+     *
+     * @throws Exception if the zone fixture or DNS comparison cannot be evaluated
+     */
     @Test
     void unrelatedTxtCanCoexistButConflictingPoliciesAreNotAMatch() throws Exception {
         for (var record :
@@ -72,6 +91,11 @@ class DomainZoneAuditTest {
         }
     }
 
+    /**
+     * Reports an unexpected signing selector CNAME separately from a missing TXT record.
+     *
+     * @throws Exception if the zone fixture or DNS comparison cannot be evaluated
+     */
     @Test
     void distinguishesAnUnexpectedDkimCnameFromAnAbsentTxt() throws Exception {
         var record =
@@ -106,6 +130,7 @@ class DomainZoneAuditTest {
                 record.answer(answer));
     }
 
+    /** Rejects signing-key cleanup when a new key appears or a recorded identity changes. */
     @Test
     void newOrChangedKeyBlocksCleanupOfAllRecordedKeys() {
         var a = new ControlledDomainSetupIT.KeyIdentity("a", "d", "Dkim1Ed25519Sha256", "ed");

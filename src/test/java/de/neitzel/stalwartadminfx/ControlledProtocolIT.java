@@ -27,6 +27,17 @@ import java.util.*;
 @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "STALWART_FX_FIXTURE", matches = ".+")
 @FxTest
 class ControlledProtocolIT {
+    /** Creates the fixture for one Operations probe test. */
+    ControlledProtocolIT() {}
+
+    /**
+     * Runs listener, health and authenticated-session checks against the controlled server from
+     * Operations.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param directory isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void inspectPrivateListenersHealthAndSessionFromOperations(
             FxFixture fx, @TempDir Path directory) throws Exception {

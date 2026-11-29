@@ -12,7 +12,18 @@ import java.nio.file.Path;
 import java.time.*;
 import java.util.UUID;
 
+/** Exercises interpretation of protocol-level findings independently of TCP reachability. */
 class ProtocolChecksTest {
+    /** Creates the fixture for one protocol observation test. */
+    ProtocolChecksTest() {}
+
+    /**
+     * Accepts a TCP connection and checks that an invalid SMTP greeting still produces a failed protocol
+     * observation.
+     *
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the loopback peer or probe cannot complete
+     */
     @Test
     void tcpAndWrongSmtpGreetingAreIndependentFindings(@TempDir Path dir) throws Exception {
         try (var listener = new ServerSocket(0, 2, InetAddress.getLoopbackAddress());

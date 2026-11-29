@@ -28,6 +28,17 @@ import java.util.UUID;
 @FxTest
 @EnabledIfEnvironmentVariable(named = "STALWART_FX_FIXTURE", matches = ".+")
 class ControlledDefaultDomainIT {
+    /** Creates the fixture for one default-domain administration test. */
+    ControlledDefaultDomainIT() {}
+
+    /**
+     * Changes the default domain in the desktop, checks the visible mark and restores the original
+     * setting.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param path isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void changesAndRestoresTheDefaultDomainThroughConfirmedSettings(
             FxFixture fx, @TempDir Path path) throws Exception {

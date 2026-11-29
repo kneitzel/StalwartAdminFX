@@ -33,6 +33,17 @@ import java.util.UUID;
 @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "STALWART_FX_FIXTURE", matches = ".+")
 @FxTest
 class ControlledQueueIT {
+    /** Creates the fixture for one queue inspection test. */
+    ControlledQueueIT() {}
+
+    /**
+     * Checks that a queue-only operator can inspect the held delivery while directory access stays
+     * disabled.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param directory isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void queueOnlyOperatorOpensHeldInternalDelivery(FxFixture fx, @TempDir Path directory)
             throws Exception {

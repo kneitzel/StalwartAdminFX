@@ -22,8 +22,19 @@ import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+/** Exercises creating and running active protocol checks from the Operations tool. */
 @FxTest
 class ProtocolWorkspaceTest {
+    /** Creates the fixture for one Operations workbench test. */
+    ProtocolWorkspaceTest() {}
+
+    /**
+     * Configures a listener through the desktop and runs the resulting Operations check.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void configureAnEndpointAndRunItInOperations(FxFixture fx, @TempDir Path dir) throws Exception {
         try (var listener = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
@@ -110,6 +121,13 @@ class ProtocolWorkspaceTest {
         }
     }
 
+    /**
+     * Checks that a direct MX probe uses the bound server identity and reports the recipient stage.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void directMxUsesBoundServerIdentityAndRecipientStage(FxFixture fx, @TempDir Path dir)
             throws Exception {

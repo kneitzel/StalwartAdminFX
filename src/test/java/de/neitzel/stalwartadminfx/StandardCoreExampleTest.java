@@ -21,6 +21,14 @@ import java.util.concurrent.TimeUnit;
 
 /** Runs the consumer example against a server implementing only Standard JMAP Core. */
 class StandardCoreExampleTest {
+    /** Creates the fixture for one standard JMAP discovery test. */
+    StandardCoreExampleTest() {}
+
+    /**
+     * Exercises discovery and Core/echo against a server with no vendor-specific account capability.
+     *
+     * @throws Exception if the loopback HTTP server or the JMAP request fails
+     */
     @Test
     void discoversCoreAndEchoesAValueWithoutAVendorAccount() throws Exception {
         var endpoint = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -81,6 +89,14 @@ class StandardCoreExampleTest {
         }
     }
 
+    /**
+     * Sends a fixture response with the requested HTTP status.
+     *
+     * @param exchange incoming HTTP exchange
+     * @param status HTTP response status
+     * @param response response body to send to the client
+     * @throws IOException if the HTTP response cannot be written
+     */
     private static void reply(HttpExchange exchange, int status, String response)
             throws IOException {
         try (exchange) {

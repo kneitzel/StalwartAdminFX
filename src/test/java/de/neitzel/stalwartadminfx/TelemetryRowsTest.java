@@ -10,7 +10,15 @@ import org.junit.jupiter.api.Test;
 import java.time.*;
 import java.util.*;
 
+/** Exercises counter rates and timestamp semantics in normalized telemetry rows. */
 class TelemetryRowsTest {
+    /** Creates the fixture for one telemetry rate test. */
+    TelemetryRowsTest() {}
+
+    /**
+     * Resets the rate baseline after a counter decrease and preserves the distinction between observation
+     * and measurement.
+     */
     @Test
     void treatsRestartAsNewCounterBaselineAndKeepsMeasurementTimeDistinct() {
         var model = new TelemetryRows();

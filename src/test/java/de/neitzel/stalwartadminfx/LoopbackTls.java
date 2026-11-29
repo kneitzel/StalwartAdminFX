@@ -9,6 +9,7 @@ import javax.net.ssl.*;
 
 /** Ephemeral TLS identity for loopback protocol tests. */
 public final class LoopbackTls {
+    /** Prevents instantiation of the loopback TLS fixture factory. */
     private LoopbackTls() {}
 
     /**

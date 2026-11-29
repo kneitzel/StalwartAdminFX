@@ -10,7 +10,16 @@ import org.junit.jupiter.api.Test;
 import java.io.*;
 import java.util.*;
 
+/** Exercises exact receipt and failure-report matching against synthetic MIME messages. */
 class InboxTest {
+    /** Creates the fixture for one receipt matching test. */
+    InboxTest() {}
+
+    /**
+     * Accepts a failed delivery report only for the matching recipient and original message.
+     *
+     * @throws Exception if the fixture MIME message cannot be parsed or inspected
+     */
     @Test
     void confirmsOnlyFailedDsnForTheExactRecipientAndOriginalMessage() throws Exception {
         String marker = "generated@jmap-probe.invalid";
@@ -55,6 +64,11 @@ class InboxTest {
                         "destination@example.test"));
     }
 
+    /**
+     * Rejects a similar subject as evidence of receipt in a read-only mailbox.
+     *
+     * @throws Exception if the fixture MIME message cannot be parsed or inspected
+     */
     @Test
     void similarlyTitledMessageInReadOnlyMailboxIsNotReceiptProof() throws Exception {
         String marker = "owner@jmap-probe.invalid";
@@ -69,6 +83,13 @@ class InboxTest {
         assertFalse(Inbox.confirmed(candidate, marker));
     }
 
+    /**
+     * Parses a fixture message using CRLF line endings.
+     *
+     * @param source source MIME message using LF line endings
+     * @return decoded MIME message
+     * @throws Exception if the fixture MIME message cannot be parsed or inspected
+     */
     private MimeMessage message(String source) throws Exception {
         return new MimeMessage(
                 Session.getInstance(new Properties()),

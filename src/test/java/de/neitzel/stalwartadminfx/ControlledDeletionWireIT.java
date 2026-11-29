@@ -25,6 +25,17 @@ import java.util.concurrent.CopyOnWriteArrayList;
 @FxTest
 @EnabledIfEnvironmentVariable(named = "STALWART_SCHEMA_121", matches = ".+")
 class ControlledDeletionWireIT {
+    /** Creates the fixture for one deletion preview test. */
+    ControlledDeletionWireIT() {}
+
+    /**
+     * Exercises the deletion preview against a fixture that records owner edits and the final domain
+     * deletion.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param path isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void opensPreviewEditsOnlyExplicitOwnerFieldsAndDestroysDomainLast(
             FxFixture fx, @TempDir Path path) throws Exception {
@@ -279,10 +290,24 @@ class ControlledDeletionWireIT {
         }
     }
 
+    /**
+     * Looks up a named control on the test stage.
+     *
+     * @param stage stage displaying the workbench
+     * @param id CSS ID of the requested control
+     * @return button with the requested CSS ID
+     */
     private static Button button(Stage stage, String id) {
         return (Button) stage.getScene().lookup("#" + id);
     }
 
+    /**
+     * Sends a JSON response to the desktop's request.
+     *
+     * @param ex incoming HTTP exchange
+     * @param value response object to serialize as JSON
+     * @throws java.io.IOException if the HTTP response cannot be written
+     */
     private static void json(HttpExchange ex, Object value) throws java.io.IOException {
         byte[] bytes =
                 new GsonBuilder()

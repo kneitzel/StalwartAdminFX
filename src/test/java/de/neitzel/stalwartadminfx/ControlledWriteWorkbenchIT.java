@@ -27,6 +27,9 @@ import java.util.function.BooleanSupplier;
 @EnabledIfEnvironmentVariable(named = "STALWART_FX_FIXTURE", matches = ".+")
 @EnabledIfEnvironmentVariable(named = "STALWART_M2_WRITE", matches = "1")
 class ControlledWriteWorkbenchIT {
+    /** Creates the fixture for one write workbench test. */
+    ControlledWriteWorkbenchIT() {}
+
     /**
      * Checks the default-domain guard, a partial pass and explicit resumption for the disposable
      * fixture domain.

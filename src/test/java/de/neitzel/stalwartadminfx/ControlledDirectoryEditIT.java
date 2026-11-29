@@ -30,6 +30,16 @@ import java.util.*;
 @FxTest
 @EnabledIfEnvironmentVariable(named = "STALWART_FX_FIXTURE", matches = ".+")
 class ControlledDirectoryEditIT {
+    /** Creates the fixture for one directory editing test. */
+    ControlledDirectoryEditIT() {}
+
+    /**
+     * Creates a test account through the desktop, locates its cross-domain alias and disables that alias.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void createsAnAccountAndFindsThenDisablesItsForeignDomainAlias(FxFixture fx, @TempDir Path dir)
             throws Exception {
@@ -157,10 +167,22 @@ class ControlledDirectoryEditIT {
         }
     }
 
+    /**
+     * Resolves a named button within the current dialog.
+     *
+     * @param root root of the fixture view containing the control
+     * @param id CSS ID of the requested control
+     * @return matching button
+     */
     private static Button button(Parent root, String id) {
         return (Button) root.lookup("#" + id);
     }
 
+    /**
+     * Finds the visible directory-edit dialog by its action selector.
+     *
+     * @return root of the edit dialog
+     */
     private static Parent dialog() {
         return Window.getWindows().stream()
                 .filter(Window::isShowing)
@@ -170,19 +192,44 @@ class ControlledDirectoryEditIT {
                 .orElseThrow();
     }
 
+    /**
+     * Closes the stage that owns the edit dialog on the FX thread.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param root root of the fixture view containing the control
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     private static void close(FxFixture fx, Parent root) throws Exception {
         fx.run(() -> ((Stage) root.getScene().getWindow()).close());
     }
 
+    /**
+     * Selects the kind of directory change to stage.
+     *
+     * @param root root of the fixture view containing the control
+     * @param value directory action to stage
+     */
     @SuppressWarnings("unchecked")
     private static void action(Parent root, Action value) {
         ((ComboBox<Action>) root.lookup("#editAction")).setValue(value);
     }
 
+    /**
+     * Replaces the edit dialog's proposed value.
+     *
+     * @param root root of the fixture view containing the control
+     * @param value value to display in the field
+     */
     private static void setName(Parent root, String value) {
         ((TextField) root.lookup("#editValue")).setText(value);
     }
 
+    /**
+     * Selects a related directory object by its displayed label.
+     *
+     * @param root root of the fixture view containing the control
+     * @param label display label of the related object
+     */
     @SuppressWarnings("unchecked")
     private static void choose(Parent root, String label) {
         var cb = (ComboBox<DirectoryIndex.Row>) root.lookup("#editRelated");
@@ -193,6 +240,14 @@ class ControlledDirectoryEditIT {
                         .orElseThrow());
     }
 
+    /**
+     * Waits for a write to be confirmed by readback in the edit preview.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param root root of the fixture view containing the control
+     * @return first verified plan line
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     private static DirectoryPlan.Line verified(FxFixture fx, Parent root) throws Exception {
         var list = (ListView<?>) root.lookup("#editPreview");
         try {
@@ -214,11 +269,30 @@ class ControlledDirectoryEditIT {
         return fx.call(() -> (DirectoryPlan.Line) list.getItems().getFirst());
     }
 
+    /**
+     * Searches the visible directory across object kinds.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param stage stage displaying the workbench
+     * @param term directory search text
+     * @return matching directory row
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     private static DirectoryIndex.Row search(FxFixture fx, Stage stage, String term)
             throws Exception {
         return search(fx, stage, term, null);
     }
 
+    /**
+     * Searches the grid and waits for the requested object kind, if supplied.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param stage stage displaying the workbench
+     * @param term directory search text
+     * @param kind required object kind, or null to accept a matching row of any kind
+     * @return matching directory row
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @SuppressWarnings("unchecked")
     private static DirectoryIndex.Row search(
             FxFixture fx, Stage stage, String term, DirectoryIndex.Kind kind) throws Exception {
@@ -264,6 +338,16 @@ class ControlledDirectoryEditIT {
                                 .orElseThrow());
     }
 
+    /**
+     * Opens the editor for the chosen directory row.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param app workbench owning the docked tools
+     * @param stage stage displaying the workbench
+     * @param row directory result to open
+     * @return root of the row's detail editor
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @SuppressWarnings("unchecked")
     private static Parent detail(FxFixture fx, Workspace app, Stage stage, DirectoryIndex.Row row)
             throws Exception {
@@ -282,6 +366,16 @@ class ControlledDirectoryEditIT {
         return fx.call(() -> (Parent) app.docking().findDockable(id).orElseThrow().getContent());
     }
 
+    /**
+     * Checks that the owner's detail list contains a navigable link to the expected alias.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param app workbench owning the docked tools
+     * @param stage stage displaying the workbench
+     * @param owner directory row belonging to the alias owner
+     * @param aliasKey qualified directory key of the expected alias
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     private static void assertContainsAlias(
             FxFixture fx, Workspace app, Stage stage, DirectoryIndex.Row owner, String aliasKey)
             throws Exception {
@@ -297,6 +391,16 @@ class ControlledDirectoryEditIT {
                                                                 && aliasKey.equals(d.target())));
     }
 
+    /**
+     * Finds an object and opens its edit dialog from the detail view.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param app workbench owning the docked tools
+     * @param stage stage displaying the workbench
+     * @param term directory search text
+     * @return root of the edit dialog
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     private static Parent edit(FxFixture fx, Workspace app, Stage stage, String term)
             throws Exception {
         var view = detail(fx, app, stage, search(fx, stage, term));

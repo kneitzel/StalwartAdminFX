@@ -18,7 +18,18 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import javax.net.ssl.SSLContext;
 
+/** Exercises runner outage notifications over a channel independent of the monitored mail service. */
 class RunnerNotificationTest {
+    /** Creates the fixture for one runner notification test. */
+    RunnerNotificationTest() {}
+
+    /**
+     * Restarts the runner and checks that a mail outage reaches an authenticated HTTPS notification
+     * channel.
+     *
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the runner or its HTTPS notification fixture fails
+     */
     @Test
     void mailOutageReachesAnIndependentAuthenticatedHttpsChannelAfterRestart(@TempDir Path dir)
             throws Exception {

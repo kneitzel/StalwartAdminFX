@@ -15,7 +15,17 @@ import java.nio.file.*;
 import java.time.*;
 import java.util.*;
 
+/** Exercises persisted scheduling, outage transitions and serialization of long-running checks. */
 class RunnerTest {
+    /** Creates the fixture for one scheduled check test. */
+    RunnerTest() {}
+
+    /**
+     * Checks scheduled failure, recovery, maintenance and outage transitions across runner restarts.
+     *
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if scheduling, a loopback probe or persisted history cannot be exercised
+     */
     @Test
     void schedulesAcrossRestartsAndSeparatesFailureRecoveryMaintenanceAndOutage(@TempDir Path dir)
             throws Exception {
@@ -136,6 +146,12 @@ class RunnerTest {
         }
     }
 
+    /**
+     * Holds a protocol probe across a second scheduled deadline and checks that only one run starts.
+     *
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if scheduling, a loopback probe or persisted history cannot be exercised
+     */
     @Test
     void slowProtocolProbeCannotOverlapTheNextCadence(@TempDir Path dir) throws Exception {
         try (var listener = new ServerSocket(0, 4, InetAddress.getLoopbackAddress())) {
@@ -199,25 +215,53 @@ class RunnerTest {
         }
     }
 
+    /** Mutable UTC clock controlling due times without waiting for wall-clock time. */
     static class SetClock extends Clock {
+        /** Instant currently reported to the scheduler. */
         volatile Instant now;
 
+        /**
+         * Starts the test clock at the specified instant.
+         *
+         * @param now initial fixture time
+         */
         SetClock(Instant now) {
             this.now = now;
         }
 
+        /**
+         * Reports the scheduler fixture's fixed time zone.
+         *
+         * @return UTC
+         */
         public ZoneId getZone() {
             return ZoneOffset.UTC;
         }
 
+        /**
+         * Returns the fixed UTC fixture when a caller requests a zone view.
+         *
+         * @param z requested time zone
+         * @return this test clock
+         */
         public Clock withZone(ZoneId z) {
             return this;
         }
 
+        /**
+         * Reads the test clock's current value.
+         *
+         * @return instant selected by the test
+         */
         public Instant instant() {
             return now;
         }
 
+        /**
+         * Moves the fixture clock forward by the requested interval.
+         *
+         * @param seconds elapsed seconds to add
+         */
         void advance(int seconds) {
             now = now.plusSeconds(seconds);
         }

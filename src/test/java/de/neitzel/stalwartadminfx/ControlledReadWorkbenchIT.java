@@ -36,6 +36,16 @@ import java.util.UUID;
 @FxTest
 @EnabledIfEnvironmentVariable(named = "STALWART_FX_FIXTURE", matches = ".+")
 class ControlledReadWorkbenchIT {
+    /** Creates the fixture for one read-only workbench test. */
+    ControlledReadWorkbenchIT() {}
+
+    /**
+     * Opens a domain and its queued recipient in separate dock groups on the controlled server.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param path isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void readsDomainAndAssociatedQueuedRecipientInSeparateEditorGroups(
             FxFixture fx, @TempDir Path path) throws Exception {
@@ -275,7 +285,13 @@ class ControlledReadWorkbenchIT {
             fx.run(stage::hide);
         }
     }
-    /** Reads the target selected in the actual docked operations panel. */
+    /**
+     * Reads the target selected in the actual docked operations panel.
+     *
+     * @param workspace workbench containing the operations dock
+     * @param id expected check target ID
+     * @return whether the visible picker has that target selected
+     */
     private static boolean selectedCheck(Workspace workspace, UUID id) {
         var dock = workspace.docking().findDockable(new DockableId("operations"));
         if (dock.isEmpty()) return false;

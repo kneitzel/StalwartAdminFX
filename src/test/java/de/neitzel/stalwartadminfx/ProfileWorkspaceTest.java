@@ -20,10 +20,28 @@ import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
+/** Exercises the visible profile editor, browser authentication and permission revalidation. */
 @FxTest
 class ProfileWorkspaceTest {
+    /** Creates the fixture for one profile workbench test. */
+    ProfileWorkspaceTest() {}
+
+    /**
+     * Stage and workspace opened on the test's profile directory.
+     *
+     * @param stage visible test stage
+     * @param workspace workbench attached to the stage
+     */
     record Window(Stage stage, Workspace workspace) {}
 
+    /**
+     * Opens the workspace and shows its stage on the FX thread.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param dir isolated directory for the test workspace and its files
+     * @return displayed test window
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     private Window open(FxFixture fx, Path dir) throws Exception {
         var files = new WorkspaceFiles(dir);
         return fx.call(
@@ -35,6 +53,13 @@ class ProfileWorkspaceTest {
                 });
     }
 
+    /**
+     * Waits for a profile control or session transition to reach the required state.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param condition FX-thread predicate that signals completion
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     private void await(FxFixture fx, BooleanSupplier condition) throws Exception {
         long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
         while (System.nanoTime() < until) {
@@ -44,10 +69,23 @@ class ProfileWorkspaceTest {
         assertTrue(fx.call(condition::getAsBoolean));
     }
 
+    /**
+     * Locates a profile control by CSS ID.
+     *
+     * @param window window containing the workbench under test
+     * @param id CSS ID of the requested control
+     * @return matching button
+     */
     private Button button(Window window, String id) {
         return (Button) window.stage().getScene().lookup("#" + id);
     }
 
+    /**
+     * Selects the requested profile and triggers sign-in with the fixture key.
+     *
+     * @param window window containing the workbench under test
+     * @param profile zero-based index in the visible profile selector
+     */
     private void login(Window window, int profile) {
         var scene = window.stage().getScene();
         ((ComboBox<?>) scene.lookup("#serverProfiles")).getSelectionModel().select(profile);
@@ -55,6 +93,13 @@ class ProfileWorkspaceTest {
         button(window, "profileConnect").fire();
     }
 
+    /**
+     * Creates a profile in the visible editor and checks that its edited settings persist.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void createsAndEditsProfileThroughVisibleDialog(FxFixture fx, @TempDir Path dir)
             throws Exception {
@@ -101,6 +146,13 @@ class ProfileWorkspaceTest {
                 .get(8, TimeUnit.SECONDS);
     }
 
+    /**
+     * Checks that a grant without a refresh token can be used until its access token expires.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void browserLoginWithoutRefreshUsesAccessGrantUntilExpiry(FxFixture fx, @TempDir Path dir)
             throws Exception {
@@ -146,6 +198,11 @@ class ProfileWorkspaceTest {
         }
     }
 
+    /**
+     * Finds the currently displayed profile dialog.
+     *
+     * @return visible dialog pane
+     */
     private javafx.scene.control.DialogPane dialog() {
         return javafx.stage.Window.getWindows().stream()
                 .map(w -> w.getScene().getRoot())
@@ -155,6 +212,13 @@ class ProfileWorkspaceTest {
                 .orElse(null);
     }
 
+    /**
+     * Checks restricted tools revalidate permissions when switching profiles and restoring the layout.
+     *
+     * @param fx fixture for running or observing work on the JavaFX application thread
+     * @param dir isolated directory for the test workspace and its files
+     * @throws Exception if the fixture or its FX-thread operation fails
+     */
     @Test
     void restrictedAreaRevalidatesAfterSwitchAndRestore(FxFixture fx, @TempDir Path dir)
             throws Exception {
