@@ -82,6 +82,11 @@ class ControlledQueueIT {
             fx.run(
                     () -> {
                         assertTrue(stage.getScene().lookup("#openDirectory").isDisabled());
+                        assertTrue(
+                                ((javafx.scene.control.Label)
+                                                stage.getScene().lookup("#connectionStatus"))
+                                        .getText()
+                                        .contains("sysDomainQuery"));
                         ((Button) stage.getScene().lookup("#openQueue")).fire();
                         ((TextField) stage.getScene().lookup("#queueFilter")).setText("@" + domain);
                         ((Button) stage.getScene().lookup("#queueSearch")).fire();

@@ -26,6 +26,7 @@ import java.util.concurrent.Executors;
 
 /** Owns configured local profiles and serializes journal commands away from the JavaFX thread. */
 final class CheckSession {
+    /** Stable identifier of the built-in local filesystem check profile. */
     static final UUID LOCAL = UUID.fromString("c53348c4-1d3d-487d-b764-fa09b30f80e2");
 
     /**

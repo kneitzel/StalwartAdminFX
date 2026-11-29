@@ -112,3 +112,73 @@ Die nicht geheimen Einstellungen liegen in `protocol-targets.json` im Arbeitsver
 Für andere Aufrufer liest `ProtocolTargets.load(workspace)` die validierte Konfiguration. `ProtocolChecks.plan(target, CheckPlan.Point.RUNNER, service)` liefert den ausführbaren Plan für `CheckEngine.start(plan, CheckPlan.Source.SCHEDULED)`. Der Laufzeitadapter `ProtocolChecks.Service` ist nur für JMAP und direkte MX-Diagnose erforderlich. Jede Messung erhält dieselbe absolute Frist. Historien aus älteren Versionen lassen sich weiterhin öffnen.
 
 Die Standardtests verwenden lokale DNS-, SMTP-, HTTPS- und TLS-Gegenstellen, darunter eine kurzlebige, im Test erzeugte PKI. Der optionale `ControlledProtocolIT` bedient das Betriebsfenster mit dem privaten Stalwart-1.2.1-Testprofil. `STALWART_FX_FIXTURE` verweist auf das Testverzeichnis mit `profile.json` (Loopback-Ursprung, Truststore und SMTP-/IMAP-Ports) sowie `desktop-keys.json` (lesendes Directory-Testkonto). Start mit `./mvnw -Dtest=ControlledProtocolIT test`.
+
+## Verzeichnis und Adresssuche
+
+Nach der Anmeldung öffnet **Verzeichnis** den Datenbestand des aktiven Profils.
+Der Einstieg steht auch links im Explorer und über **Fenster → Adresse, Inhaber oder Aktion suchen**
+zur Verfügung. Strg+K (macOS ⌘K) fokussiert das Suchfeld. Suche, Typauswahl und
+sortierbare Spalten wirken auf alle geladenen Seiten. Die Typauswahl trennt
+Benutzer, Gruppen, Ressourcen, Mailinglisten, Aliase, Domains, DKIM-Signaturen
+und Tasks. Aktionen wie **Verzeichnis neu laden** sind ebenfalls durchsuchbar.
+Jeder Treffer zeigt sein Profil.
+
+Die Fortschrittszeile nennt die aktuelle Quelle und den Stand der geladenen IDs.
+**Laden abbrechen** beendet die laufende Abfrage und behält bestätigte Datensätze.
+Eine unvollständige Sicht nennt die betroffene Quelle und den Grund, etwa ein
+fehlendes Leserecht, einen geänderten Zustand oder nicht verfügbare Felder.
+**Verzeichnis neu laden** beginnt eine neue Abfrage der zugänglichen Quellen.
+
+**Öffnen**, Eingabe oder Doppelklick öffnet das gewählte Objekt in einem teilbaren
+Tab. Eine Auswahl im Raster aktualisiert den Inspektor rechts. Im Detail
+erscheinen Beziehungen mit einem Pfeil, sofern das Ziel aus diesem Profil und
+Leselauf bekannt ist. **Verknüpftes Objekt öffnen** oder Eingabe öffnet es.
+Erneutes Öffnen aktiviert denselben Tab. Beim Wechsel von Profil oder Identität
+sperren sich die alten Tabs. Layoutdateien enthalten für die Objekteditoren
+opake Bezeichner. Ein wiederhergestellter Editor prüft die Leserechte erneut.
+
+Eine Domain zeigt ihre DNS-Aliasnamen, Aktivierung, Standarddomain-Status und
+zugehörige Objekte einschließlich zugänglicher Tasks. Bei E-Mail-Aliasen sind
+Inhaber, Primäradresse des Inhabers, Aliasdomain, Aktivierung und der originale
+Speicherschlüssel getrennt sichtbar. Liefert der Server keine berechnete Primäradresse,
+setzt die App sie aus dem gelesenen lokalen Namen und der primären Domain zusammen.
+Fehlende Namen, Aliasdomains oder Beziehungsfelder kennzeichnet die Fortschrittszeile
+als unvollständig. Die Empfängerliste zeigt den gespeicherten
+Text. Zur Navigation löst die App auch einen alternativen Domainnamen auf. Ein
+mehrdeutiges oder fehlendes Ziel bleibt ohne Link. DKIM-Signaturen zeigen
+Selektor, Algorithmus, Rotationsphase und verfügbare Zeitpunkte.
+
+Für die kontrollierte lokale Community-1.2.1-Umgebung startet
+`STALWART_FX_FIXTURE=<Fixture-Verzeichnis> ./mvnw -Dmaven.repo.local=<Entwicklungsablage> -Dtest=ControlledDirectoryIT test`
+den lesenden JavaFX-Integrationstest mit dem eingeschränkten Verzeichnisprofil.
+
+### Domain und Zustellung nebeneinander lesen
+
+Die Domain im Verzeichnis öffnen und **Empfängerwarteschlange öffnen** wählen.
+Die Queue zeigt Nachrichten mit mindestens einem Empfänger der gewählten DNS-Domain.
+Für einen Domainalias zunächst dessen Feld im Domaineditor markieren. Bei mehreren
+Empfängern öffnet **Nachricht untersuchen** den vollständigen Umschlag. Dort einen
+Empfänger markieren und **Empfängerdomain öffnen** wählen. Für einen bereits erfassten
+Domainnamen oder Alias öffnet sich derselbe Domaineditor. Bei noch ausstehender
+Erfassung oder unbekannter Domain öffnet sich die gefilterte Verzeichnissuche.
+
+Am Tabkopf mit Umschalt+F10 die Editorgruppe teilen. So lassen sich Verzeichniseintrag
+und Empfängerstatus nebeneinander lesen. Ein Sprachwechsel erhält die geöffneten Objekte.
+Ein reiner Queue-Lesezugang kann auch ohne Domainrechte Empfänger untersuchen. Die
+Profilzeile nennt die fehlenden Domainrechte. Im Verzeichnis kennzeichnet **Unvollständig**
+die betroffenen Quellen, etwa bei fehlenden Rechten für optionale Aufgaben.
+
+Der Standardtest `StandardCoreExampleTest` zeigt Java-Code für Discovery und
+`Core/echo` auf einer Loopback-Gegenstelle, die ausschließlich JMAP Core ankündigt.
+Für die gemeinsame Desktop-Abnahme startet `ControlledReadWorkbenchIT` den Arbeitsplatz
+mit einem vorbereiteten lokalen HTTPS-Testserver. Zusätzlich zu `profile.json` und
+`queue-ref.json` benötigt die Fixture `read-workbench-key.json` mit dem Feld `token`.
+Diesen kurzlebigen Schlüssel in der privaten Fixture mit Queue- und Verzeichnis-Leserechten
+einrichten und ihm die optionalen Task-Rechte entziehen. Der reine Queue-Test verwendet
+weiterhin den Eintrag `queue` aus `desktop-keys.json`.
+
+```sh
+./mvnw "-Dmaven.repo.local=$repo" -Dtest=StandardCoreExampleTest,DirectoryWorkspaceTest test
+STALWART_FX_FIXTURE="$fixture" ./mvnw "-Dmaven.repo.local=$repo" \
+  -Dtest=ControlledReadWorkbenchIT,ControlledQueueIT test
+```

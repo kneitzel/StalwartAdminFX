@@ -42,6 +42,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 /**
@@ -55,6 +56,10 @@ final class QueuePanel implements AutoCloseable {
     private final Localizer language;
     private final Messages messages;
     private final Consumer<String> open;
+
+    /** Opens the directory with the identity that supplied the selected recipient. */
+    private final BiConsumer<ProfileSessions.Context, String> showDomain;
+
     private final ViewModelContext models = new ViewModelContext();
     private final LoadedView view;
     private final VBox root;
@@ -89,6 +94,7 @@ final class QueuePanel implements AutoCloseable {
      * @param dependencies dependency provider shared with the workbench
      * @param open opens or focuses a canonical message editor
      * @param events opens passive observations for a queue ID and its known insertion time
+     * @param showDomain opens a directory domain for a recipient and its verified session
      */
     QueuePanel(
             QueueLocation location,
@@ -97,13 +103,15 @@ final class QueuePanel implements AutoCloseable {
             Localizer language,
             Messages messages,
             ViewDependencies dependencies,
-            Consumer<String> open, java.util.function.BiConsumer<String,Instant> events) {
+            Consumer<String> open, java.util.function.BiConsumer<String,Instant> events,
+            BiConsumer<ProfileSessions.Context, String> showDomain) {
         this.location = location;
         this.context = context;
         this.sessions = sessions;
         this.language = language;
         this.messages = messages;
         this.open = open;
+        this.showDomain = showDomain;
         view =
                 ViewLoader.loadWithDependencies(
                         QueuePanel.class.getResource("Queue.fxml"),
@@ -250,7 +258,33 @@ final class QueuePanel implements AutoCloseable {
                         row.getValue().retryCount() == null
                                 ? null
                                 : row.getValue().retryCount().toString());
-        root.getChildren().add(recipientTable);
+        var directory = new Button();
+        bindButton(
+                directory,
+                "queueDirectory",
+                () -> {
+                    var owner = currentOwner();
+                    var selected = recipientTable.getSelectionModel().getSelectedItem();
+                    if (owner != null && selected != null)
+                        showDomain.accept(owner, selected.getKey());
+                });
+        directory
+                .disableProperty()
+                .bind(
+                        Bindings.createBooleanBinding(
+                                () -> {
+                                    var owner = currentOwner();
+                                    var selected =
+                                            recipientTable.getSelectionModel().getSelectedItem();
+                                    return owner == null
+                                            || selected == null
+                                            || !owner.allows("sysDomainQuery")
+                                            || !owner.allows("sysDomainGet")
+                                            || !selected.getKey().contains("@");
+                                },
+                                context,
+                                recipientTable.getSelectionModel().selectedItemProperty()));
+        root.getChildren().addAll(recipientTable, directory);
         VBox.setVgrow(recipientTable, Priority.ALWAYS);
     }
 

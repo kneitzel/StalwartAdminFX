@@ -49,6 +49,7 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
     private static final Pattern AREA_ID =
             Pattern.compile(
                     "server-(?:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}-){3}(?:DIRECTORY|QUEUE)");
+    private final DirectoryWorkspace directory;
     private final ServerProfiles catalog;
     private final Messages messages;
     private final Localizer language;
@@ -93,6 +94,7 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
         this.language = language;
         this.writes = writes;
         sessions = new ProfileSessions(vault, browser, this::sessionChanged);
+        directory = new DirectoryWorkspace(sessions, context, messages, open);
         profiles.setId("serverProfiles");
         profiles.accessibleTextProperty().bind(messages.observable("profile.choose"));
         profiles.promptTextProperty().bind(messages.observable("profile.choose"));
@@ -259,6 +261,8 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
         key.setManaged(api);
         key.setDisable(connecting);
         String status = messages.text(catalog == null ? "profile.catalogError" : statusKey);
+        if (active != null && (!active.allows("sysDomainQuery") || !active.allows("sysDomainGet")))
+            status += " · " + messages.text("dir.noAccess");
         if (active != null && !active.allows(Area.QUEUE.permission))
             status += " · " + messages.text("queue.denied");
         connection.setText(
@@ -314,7 +318,9 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
      * @return whether the ID identifies a supported server area
      */
     static boolean recognizes(String id) {
-        return AREA_ID.matcher(id).matches() || QueueLocation.parse(id) != null;
+        return AREA_ID.matcher(id).matches()
+                || QueueLocation.parse(id) != null
+                || DirectoryLocation.matches(id);
     }
 
     /**
@@ -346,7 +352,7 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
      */
     Dockable queue(String id, QueueLocation location, de.neitzel.fx.view.ViewDependencies dependencies,
                    Consumer<String> open, java.util.function.BiConsumer<String,java.time.Instant> events) {
-        return new QueuePanel(location, context, sessions, language, messages, dependencies, open, events).dockable(id);
+        return new QueuePanel(location, context, sessions, language, messages, dependencies, open, events, directory::showRecipientDomain).dockable(id);
     }
 
     /**
@@ -356,6 +362,8 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
      * @return dockable that relinquishes its binding when discarded or closed
      */
     Dockable dockable(String id) {
+        if (DirectoryLocation.matches(id) || id.endsWith("-DIRECTORY"))
+            return directory.dockable(id);
         var area = Area.valueOf(id.substring(id.lastIndexOf('-') + 1));
         var details = new Label();
         details.setId("areaAccess");
@@ -403,10 +411,37 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
         return sessions;
     }
 
+    /** Opens the searchable directory for the currently authorized profile. */
+    void searchDirectory() {
+        var owner = sessions.current();
+        if (owner != null && owner.allows(Area.DIRECTORY.permission)) directory.search();
+    }
+
+    /**
+     * Creates the Explorer entry point for directory search.
+     *
+     * @return an accessible command bound to the active directory permission
+     */
+    Hyperlink directoryLink() {
+        var link = new Hyperlink();
+        link.textProperty().bind(messages.observable("openDirectory"));
+        link.disableProperty().bind(context.map(owner -> !owner.allows(Area.DIRECTORY.permission)).orElse(true));
+        link.setOnAction(event -> searchDirectory());
+        return link;
+    }
+
+    /**
+     * Creates the relationship inspector for the workspace.
+     *
+     * @return the right-hand directory inspector dockable
+     */
+    Dockable inspector() { return directory.inspector(); }
+
     /** Cancels outstanding authentication and closes all session resources. */
     @Override
     public void close() {
         closed = true;
+        directory.close();
         sessions.close();
         context.set(null);
     }
