@@ -26,7 +26,9 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
         /** Area for effective directory permissions. */
         DIRECTORY("openDirectory", "sysDomainQuery"),
         /** Area for queue inspection available independently of directory access. */
-        QUEUE("openQueue", "sysQueuedMessageQuery");
+        QUEUE("openQueue", "sysQueuedMessageQuery"),
+        /** Settings singleton and default-domain editor. */
+        SETTINGS("openSettings","sysSystemSettingsGet");
 
         /** Localized command identifier. */
         final String key;
@@ -48,7 +50,7 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
 
     private static final Pattern AREA_ID =
             Pattern.compile(
-                    "server-(?:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}-){3}(?:DIRECTORY|QUEUE)");
+                    "server-(?:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}-){3}(?:DIRECTORY|QUEUE|SETTINGS)");
     private final DirectoryWorkspace directory;
     private final ServerProfiles catalog;
     private final Messages messages;
@@ -335,6 +337,7 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
      * @return dockable that relinquishes its binding when discarded or closed
      */
     Dockable dockable(String id) {
+        if (id.endsWith("-SETTINGS")) return new DefaultDomainEditor(id,sessions,context,messages,directory::refreshIfOpen).dockable();
         if (DirectoryLocation.matches(id) || id.endsWith("-DIRECTORY")) return directory.dockable(id);
         var area = Area.valueOf(id.substring(id.lastIndexOf('-') + 1));
         var details = new Label();

@@ -106,3 +106,19 @@ Selektor, Algorithmus, Rotationsphase und verfügbare Zeitpunkte.
 Für die kontrollierte lokale Community-1.2.1-Umgebung startet
 `STALWART_FX_FIXTURE=<Fixture-Verzeichnis> ./mvnw -Dmaven.repo.local=<Entwicklungsablage> -Dtest=ControlledDirectoryIT test`
 den lesenden JavaFX-Integrationstest mit dem eingeschränkten Verzeichnisprofil.
+
+### Default domain
+
+Open **Server settings** under a connected profile to see the current default.
+Select an enabled domain and confirm the displayed old and new values. A settings
+update requires domain read access, settings update permission and a qualified
+Stalwart schema. The editor checks the baseline and target again before sending
+one patch. It refreshes open directory views after comparing the independent
+readback. After a conflict or failed comparison, reload the setting, review the
+retained proposal and explicitly confirm again. An inconclusive response starts
+a readback automatically. No further patch is sent while the value is unknown.
+
+The opt-in `ControlledDefaultDomainIT` changes and restores the default on the
+isolated two-domain test server. It expects the common `profile.json` and a
+private `write-fixture.json` with the limited credential `key` and the two
+domain IDs `original` and `alternate` for `fx.test` and `alternate-write.fx.test`.
