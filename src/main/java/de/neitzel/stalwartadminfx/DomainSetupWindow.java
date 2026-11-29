@@ -264,26 +264,7 @@ final class DomainSetupWindow {
         var initial = rows.getSelectionModel().getSelectedItem();
         String keep = initial == null ? null : initial.key();
         background(
-                () -> {
-                    var d =
-                            new StalwartDirectory(
-                                    owner.client(),
-                                    owner.session(),
-                                    owner.accountId(),
-                                    owner.schema());
-                    var result =
-                            sessions.read(
-                                            owner,
-                                            c -> d.domainZone(id).result().toCompletableFuture())
-                                    .get();
-                    if (result.status() != JmapReadResult.Status.COMPLETE
-                            || !result.notFound().isEmpty()) throw new IllegalStateException();
-                    var zone = result.objects().get(id);
-                    if (zone == null
-                            || !name.equalsIgnoreCase(zone.name())
-                            || zone.zoneFile() == null) throw new IllegalStateException();
-                    return DomainZoneAudit.parse(name, zone.zoneFile());
-                },
+                () -> readZone(sessions, owner, id, name),
                 (records, failed) -> {
                     loaded = true;
                     proposalState =
@@ -338,6 +319,47 @@ final class DomainSetupWindow {
                     status.setText(t(proposalState));
                     evidence();
                 });
+    }
+
+    /**
+     * Reads one verified registry proposal while retaining transport cancellation ownership.
+     *
+     * @param sessions active profile service
+     * @param owner identity that opened the setup window
+     * @param id confirmed registry ID
+     * @param name confirmed primary DNS name
+     * @return server publication proposals
+     * @throws Exception when interrupted, unauthorized or unable to parse a complete proposal
+     */
+    static List<DomainZoneAudit.Records> readZone(
+            ProfileSessions sessions, ProfileSessions.Context owner, String id, String name)
+            throws Exception {
+        var actual = new java.util.concurrent.atomic.AtomicReference<DirectoryRead<DomainZone>>();
+        var pending =
+                sessions.read(
+                        owner,
+                        c -> {
+                            var directory =
+                                    new StalwartDirectory(
+                                            c.client(), c.session(), c.accountId(), c.schema());
+                            var call = directory.domainZone(id);
+                            actual.set(call);
+                            return call.result().toCompletableFuture();
+                        });
+        DirectoryResult<DomainZone> result;
+        try {
+            result = pending.get();
+        } catch (InterruptedException stopped) {
+            var call = actual.get();
+            if (call != null) call.cancel();
+            throw stopped;
+        }
+        if (result.status() != JmapReadResult.Status.COMPLETE || !result.notFound().isEmpty())
+            throw new IllegalStateException();
+        var zone = result.objects().get(id);
+        if (zone == null || !name.equalsIgnoreCase(zone.name()) || zone.zoneFile() == null)
+            throw new IllegalStateException();
+        return DomainZoneAudit.parse(name, zone.zoneFile());
     }
 
     /**

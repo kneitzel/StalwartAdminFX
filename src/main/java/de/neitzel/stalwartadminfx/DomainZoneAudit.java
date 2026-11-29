@@ -54,10 +54,28 @@ final class DomainZoneAudit {
                     type != Type.TXT
                             || owner.toString().toLowerCase(Locale.ROOT).contains("._domainkey.");
             return new Result(
-                    (exact ? actual.equals(wanted) : actual.containsAll(wanted))
+                    (exact ? actual.equals(wanted) : matchesTxt(wanted, actual))
                             ? State.MATCH
                             : State.DIFFERENT,
                     List.copyOf(observed));
+        }
+
+        /**
+         * Compares expected TXT data while allowing unrelated domain ownership records.
+         *
+         * @param wanted canonical public text records in Stalwart's zone
+         * @param actual canonical public text records in the resolver response
+         * @return true when all records exist and no extra sender or DMARC policy conflicts
+         */
+        private static boolean matchesTxt(Set<String> wanted, Set<String> actual) {
+            if (!actual.containsAll(wanted)) return false;
+            for (var prefix :
+                    List.of("(?i)v=spf1(?: .*|$)", "(?i)v\\s*=\\s*DMARC1(?:\\s*;.*|\\s*$)")) {
+                if (wanted.stream().anyMatch(v -> v.matches(prefix))
+                        && actual.stream().anyMatch(v -> v.matches(prefix) && !wanted.contains(v)))
+                    return false;
+            }
+            return true;
         }
 
         /**
@@ -78,7 +96,10 @@ final class DomainZoneAudit {
                         joined.writeBytes((byte[]) chunk);
                     bytes = joined.toByteArray();
                 }
-                result.add(Base64.getEncoder().encodeToString(bytes));
+                result.add(
+                        type == Type.TXT
+                                ? new String(bytes, StandardCharsets.ISO_8859_1)
+                                : Base64.getEncoder().encodeToString(bytes));
             }
             return result;
         }
@@ -96,11 +117,34 @@ final class DomainZoneAudit {
             resolver.setTimeout(Duration.ofSeconds(3));
             var response =
                     resolver.send(Message.newQuery(Record.newRecord(owner, type, DClass.IN)));
-            if (response.getRcode() != Rcode.NOERROR) {
-                var state =
-                        response.getRcode() == Rcode.NXDOMAIN ? State.MISSING : State.UNAVAILABLE;
-                return new Result(state, List.of(Rcode.string(response.getRcode())));
+            return answer(response);
+        }
+
+        /**
+         * Compares direct publication at the requested owner, including unexpected CNAME aliases.
+         *
+         * @param response complete DNS response to the selected question
+         * @return strict comparison retaining an observed alias even if its target TXT was returned
+         * @throws IOException when published RDATA could not be decoded
+         */
+        Result answer(Message response) throws IOException {
+            int code = response.getRcode();
+            if (code != Rcode.NOERROR && code != Rcode.NXDOMAIN)
+                return new Result(State.UNAVAILABLE, List.of(Rcode.string(code)));
+            if (type != Type.CNAME) {
+                var alias =
+                        response.getSection(Section.ANSWER).stream()
+                                .filter(
+                                        r ->
+                                                r.getDClass() == DClass.IN
+                                                        && r.getName().equals(owner)
+                                                        && r instanceof CNAMERecord)
+                                .map(r -> "CNAME " + r.rdataToString())
+                                .toList();
+                if (!alias.isEmpty()) return new Result(State.DIFFERENT, alias);
             }
+            if (code == Rcode.NXDOMAIN)
+                return new Result(State.MISSING, List.of(Rcode.string(code)));
             return compare(
                     response.getSection(Section.ANSWER).stream()
                             .filter(

@@ -272,7 +272,7 @@ Ergebnis dorthin. Bei mehreren Ergebnissen zuerst die gewünschte bestätigte Do
 
 Die Sollwerte stammen aus Stalwarts generierter Ansicht `x:Domain.dnsZoneFile`. Der Desktop
 vergleicht die DNS-Records mit der Antwort der angegebenen Resolver-IP und ihres Ports.
-Jeder Schritt zeigt Soll, beobachtete Daten, Messpunkt und Zeitpunkt. Ein fehlender Record,
+Jeder Schritt zeigt Soll, beobachtete Daten, Messpunkt und Zeitpunkt. Ein CNAME anstelle eines vorgesehenen direkten TXT-Records erscheint mit Zielname als Abweichung. Weitere SPF- oder DMARC-Policies werden neben dem erwarteten Wert als Konflikt angezeigt. Ein fehlender Record,
 ein abweichender Wert und eine fehlgeschlagene Messung haben eigene Zustände.
 **Gewählten Schritt wiederholen** prüft dieselbe Vorgabe nach Änderung des veröffentlichten
 DNS erneut. **Sollwerte und Registry neu lesen** lädt auch eine geänderte Stalwart-Vorgabe.
@@ -290,6 +290,7 @@ deren Test-CA und einen kurzlebigen Token im privaten `domain-setup-key.json`
 jedoch keine Task-Rechte. Der Test legt eine neue zufällig benannte Subdomain von `fx.test`
 an, misst eine falsche und die korrigierte MX- und DKIM-Antwort über einen temporären
 lokalen UDP-Resolver und prüft das tatsächlich ausgelieferte TLS-Zertifikat des Stalwart-Ports.
-Zur Bereinigung werden die Registry-ID, der generierte Domainname und die Zugehörigkeit der
-Signaturen geprüft. Aufruf mit `STALWART_DOMAIN_SETUP_WRITE=1 STALWART_FX_FIXTURE="$fixture"
+Zur Bereinigung werden nur die bei der Anlage bestätigten Schlüssel-IDs nach Abgleich von
+Domain, Selektor und Algorithmus verwendet. Ein zusätzlicher oder geänderter Schlüssel stoppt
+die Bereinigung. Registry-ID und generierter Domainname werden erneut geprüft. Aufruf mit `STALWART_DOMAIN_SETUP_WRITE=1 STALWART_FX_FIXTURE="$fixture"
 ./mvnw -Dtest=ControlledDomainSetupIT test` in einer Befehlszeile.

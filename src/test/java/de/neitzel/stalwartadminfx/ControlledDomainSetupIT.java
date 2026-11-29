@@ -72,6 +72,7 @@ class ControlledDomainSetupIT {
                             return w;
                         });
         String id = null;
+        Map<String, KeyIdentity> ownedKeys = Map.of();
         try (var dns = new TestDns()) {
             fx.await("limited user connected", () -> app.sessions().current() != null);
             assertFalse(app.sessions().current().allows("sysTaskGet"));
@@ -101,6 +102,7 @@ class ControlledDomainSetupIT {
                                                             .getFirst())
                                             .resultId());
             final String domainId = id;
+            ownedKeys = captureKeys(app.sessions().current(), id);
             fx.run(() -> click(create, "editSetup"));
             var setup = fx.call(() -> window("setupSteps"));
             fx.await(
@@ -185,14 +187,79 @@ class ControlledDomainSetupIT {
                                             .key()));
         } finally {
             try {
-                if (id != null) cleanup(app.sessions().current(), id, name);
+                if (id != null) cleanup(app.sessions().current(), id, name, ownedKeys);
             } finally {
                 fx.run(stage::hide);
             }
         }
     }
 
-    private static void cleanup(ProfileSessions.Context owner, String id, String name) {
+    /** Public stable identifiers of one auto-provisioned fixture key. */
+    record KeyIdentity(String id, String domain, String type, String selector) {}
+
+    /** Reads the exact public identities currently bound to a disposable domain. */
+    private static Map<String, KeyIdentity> keys(
+            StalwartDirectory dir, String id, List<String> selected) {
+        if (selected == null) {
+            var scan =
+                    dir.dkimSignatures()
+                            .query(new JmapQuery(64).filter(Map.of("domainId", id)))
+                            .result()
+                            .toCompletableFuture()
+                            .join();
+            assertEquals(JmapReadResult.Status.COMPLETE, scan.status());
+            selected = scan.ids();
+        }
+        var rows = dir.dkimSignatures().get(selected).result().toCompletableFuture().join();
+        assertEquals(JmapReadResult.Status.COMPLETE, rows.status());
+        var result = new LinkedHashMap<String, KeyIdentity>();
+        for (var key : rows.objects().values()) {
+            assertEquals(id, key.domain().id());
+            assertNotNull(key.selector());
+            assertFalse(key.selector().isBlank());
+            result.put(key.id(), new KeyIdentity(key.id(), id, key.algorithm(), key.selector()));
+        }
+        return Map.copyOf(result);
+    }
+
+    /** Captures only the expected RSA and Ed25519 keys created with this fixture domain. */
+    private static Map<String, KeyIdentity> captureKeys(ProfileSessions.Context owner, String id)
+            throws Exception {
+        var dir =
+                new StalwartDirectory(
+                        owner.client(), owner.session(), owner.accountId(), owner.schema());
+        var types = Set.of("Dkim1RsaSha256", "Dkim1Ed25519Sha256");
+        var deadline = Instant.now().plusSeconds(60);
+        do {
+            var snapshot = keys(dir, id, null);
+            var found = new HashSet<String>();
+            for (var key : snapshot.values()) {
+                assertTrue(types.contains(key.type()));
+                assertTrue(found.add(key.type()));
+            }
+            if (found.equals(types)) return snapshot;
+            Thread.sleep(400);
+        } while (Instant.now().isBefore(deadline));
+        throw new AssertionError("Automatic signing key identities could not be established");
+    }
+
+    /** Refuses cleanup of any new, changed or cross-domain key before the first deletion. */
+    static List<String> removable(
+            Map<String, KeyIdentity> owned,
+            Map<String, KeyIdentity> scoped,
+            Map<String, KeyIdentity> direct) {
+        assertEquals(2, owned.size(), "Automatic key pair was not observed at creation");
+        assertEquals(scoped, direct, "Domain query and direct read disagree");
+        for (var entry : scoped.entrySet())
+            assertEquals(owned.get(entry.getKey()), entry.getValue(), "Unrecognized signing key");
+        return List.copyOf(scoped.keySet());
+    }
+
+    private static void cleanup(
+            ProfileSessions.Context owner,
+            String id,
+            String name,
+            Map<String, KeyIdentity> ownedKeys) {
         var dir =
                 new StalwartDirectory(
                         owner.client(), owner.session(), owner.accountId(), owner.schema());
@@ -214,26 +281,15 @@ class ControlledDomainSetupIT {
                         owner.scopes(),
                         owner.info(),
                         owner.schema());
-        var ids =
-                dir.dkimSignatures()
-                        .query(new JmapQuery(64).filter(Map.of("domainId", id)))
-                        .result()
-                        .toCompletableFuture()
-                        .join();
-        assertEquals(JmapReadResult.Status.COMPLETE, ids.status());
-        for (var key :
-                dir.dkimSignatures()
-                        .get(ids.ids())
-                        .result()
-                        .toCompletableFuture()
-                        .join()
-                        .objects()
-                        .values()) {
-            assertEquals(id, key.domain().id());
+        var known =
+                removable(
+                        ownedKeys,
+                        keys(dir, id, null),
+                        keys(dir, id, List.copyOf(ownedKeys.keySet())));
+        for (String key : known)
             assertEquals(
                     RegistryWriteResult.Status.APPLIED,
-                    writer.destroy(RegistryWriter.Kind.DKIM, key.id()).join().status());
-        }
+                    writer.destroy(RegistryWriter.Kind.DKIM, key).join().status());
         assertEquals(
                 RegistryWriteResult.Status.APPLIED,
                 writer.destroy(RegistryWriter.Kind.DOMAIN, id).join().status());
