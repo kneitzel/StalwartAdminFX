@@ -23,6 +23,7 @@ final class DirectoryWorkspace implements AutoCloseable {
     final ReadOnlyObjectProperty<ProfileSessions.Context> context;
     final SimpleObjectProperty<DirectoryLoad.State> state = new SimpleObjectProperty<>();
     final SimpleObjectProperty<DirectoryIndex.Row> selected = new SimpleObjectProperty<>();
+    final DeletionWindows deletions;
     private final ProfileSessions sessions;
     private final Consumer<String> open;
     private DirectoryLoad load;
@@ -48,6 +49,7 @@ final class DirectoryWorkspace implements AutoCloseable {
         this.context = context;
         this.messages = messages;
         this.open = open;
+        deletions = new DeletionWindows(sessions, messages, this::reload);
         context.addListener(switchOwner);
     }
 
@@ -56,6 +58,7 @@ final class DirectoryWorkspace implements AutoCloseable {
      * login.
      */
     private void reset() {
+        deletions.lock();
         generation++;
         if (load != null) load.cancel();
         load = null;
@@ -339,6 +342,7 @@ final class DirectoryWorkspace implements AutoCloseable {
     /** Disposes the load and disconnects session notifications. */
     @Override
     public void close() {
+        deletions.close();
         context.removeListener(switchOwner);
         generation++;
         cancel();

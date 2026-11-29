@@ -106,3 +106,13 @@ Selektor, Algorithmus, Rotationsphase und verfügbare Zeitpunkte.
 Für die kontrollierte lokale Community-1.2.1-Umgebung startet
 `STALWART_FX_FIXTURE=<Fixture-Verzeichnis> ./mvnw -Dmaven.repo.local=<Entwicklungsablage> -Dtest=ControlledDirectoryIT test`
 den lesenden JavaFX-Integrationstest mit dem eingeschränkten Verzeichnisprofil.
+
+## Geführte Domain-Löschung
+
+Im Detail einer Domain öffnet **Domain-Löschung prüfen** die Vorschau für das angemeldete Profil, die aktuelle Identität und die gewählte Domain. Der Einstieg benötigt das effektive Recht `sysDomainDestroy` und ein für Schreiboperationen qualifiziertes Registry-Schema. Die Vorschau liest zunächst ausschließlich. Die angezeigte Wirkung nennt das Ziel und dessen ID. Ein Fremdalias wird über seinen ursprünglichen Schlüssel am Inhaber entfernt, eine Mitgliedschaft über die Gruppen-ID am Benutzer. Inhaber und Benutzer bleiben dabei erhalten. Eigene Konten, Listen und DKIM-Selektoren haben eigene Löschzeilen. Tasks dienen der Information.
+
+Zeilen einzeln oder über **Alle auswählen** markieren und **Ausgewählte Schritte ausführen** drücken. Die Domain ist fest ausgewählt und steht zuletzt. Für jeden Schritt liest der Desktop die effektiven Rechte, Verzeichnisbeziehungen und das Zielobjekt erneut. Liefert Get einen Collection-State, muss er zur aktuellen Vorschau passen. Die Stalwart-1.2.1-Registry kann diesen State weglassen. Dann vergleicht der Desktop die gelesene Objektprojektion unmittelbar vor dem Schreiben. Diese Prüfungen und der Schreibzugriff sind getrennte Serveraufrufe. Ein abschließender Get prüft die Wirkung. Standarddomain, unbekannte Standardeinstellung, ungeklärte Abhängigkeiten und fehlende Rechte sperren die betroffenen Schritte.
+
+Meldet Stalwart über `objectIsLinked` weitere Blockierer, hält der Durchlauf an. Die Einträge erscheinen am Listenanfang. **Aktuellen Stand lesen** lädt den aktuellen Zustand, danach müssen die gewünschten Schritte erneut ausgewählt und gestartet werden. Bei einem nicht auflösbaren Blockierer bleibt die Domain geschützt. **Durchlauf abbrechen**, Schließen und der Wechsel der Sitzung stoppen weitere Schreibzugriffe. Eine unterwegs verlorene Antwort erscheint als **Ergebnis unklar**. Nach erneutem Öffnen zählt nur der bestätigte Serverzustand. Der Verlauf bleibt innerhalb der laufenden Anwendung nach Profil, Identität und Domain getrennt.
+
+Der Test `ControlledDeletionWireIT` verwendet einen lokalen HTTP-Simulator mit dem unveränderten komprimierten Schema von Stalwart 1.2.1. `STALWART_SCHEMA_121=/pfad/zu/schema_oss.json.gz ./mvnw -Dtest=ControlledDeletionWireIT test` prüft die Bedienung im Fenster, beide gezielten Patches und die Reihenfolge der Löschaufrufe.

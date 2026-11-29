@@ -11,6 +11,7 @@ final class DirectoryDetails extends VBox {
     private final Label title = new Label(), status = new Label();
     private final ListView<DirectoryIndex.Detail> items = new ListView<>();
     private final Button follow = new Button();
+    private final Button deletion = new Button();
     private DirectoryLoad.State state;
     private DirectoryIndex.Row row;
 
@@ -61,7 +62,18 @@ final class DirectoryDetails extends VBox {
                     if (e.getClickCount() == 2) navigate();
                 });
         VBox.setVgrow(items, Priority.ALWAYS);
-        getChildren().addAll(title, status, items, follow);
+        deletion.setId("directoryDeletion");
+        deletion.setOnAction(
+                e -> {
+                    var owner = model.context.get();
+                    if (row != null
+                            && row.record()
+                                    instanceof
+                                    de.neitzel.net.jmap.stalwart.directory.DirectoryDomain domain
+                            && getScene() != null)
+                        model.deletions.open(owner, domain, getScene().getWindow());
+                });
+        getChildren().addAll(title, status, items, follow, deletion);
     }
 
     /** Assigns distinct accessibility and test IDs for the persistent inspector tool. */
@@ -89,6 +101,15 @@ final class DirectoryDetails extends VBox {
         title.setText(value == null ? model.text("dir.select") : model.name(value));
         status.setText(progress == null ? "" : model.progress(progress));
         follow.setText(model.text("dir.follow"));
+        deletion.setText(model.text("del.open"));
+        boolean isDomain = value != null && value.kind() == DirectoryIndex.Kind.DOMAIN;
+        deletion.setVisible(isDomain);
+        deletion.setManaged(isDomain);
+        var context = model.context.get();
+        deletion.setDisable(
+                context == null
+                        || !context.allows("sysDomainDestroy")
+                        || !context.schema().qualifiedForWrites());
         if (changed) {
             var fields = new java.util.ArrayList<DirectoryIndex.Detail>();
             if (value != null) {

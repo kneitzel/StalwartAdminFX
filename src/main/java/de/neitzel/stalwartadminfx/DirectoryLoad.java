@@ -22,6 +22,7 @@ final class DirectoryLoad {
      * @param loaded number of fetched IDs in this source
      * @param total number of queried IDs or -1 before the query finishes
      * @param issues source keys with localized coverage reasons
+     * @param revisions last verified per-collection Get states, when supplied by this server
      * @param done whether the scan has ended
      * @param cancelled whether the operator stopped the scan
      * @param observedAt instant this progress was observed
@@ -32,6 +33,7 @@ final class DirectoryLoad {
             int loaded,
             int total,
             Map<String, String> issues,
+            Map<String, String> revisions,
             boolean done,
             boolean cancelled,
             java.time.Instant observedAt) {}
@@ -41,6 +43,7 @@ final class DirectoryLoad {
     private final Consumer<State> update;
     private final DirectoryIndex.Data data = new DirectoryIndex.Data();
     private final Map<String, String> issues = new LinkedHashMap<>();
+    private final Map<String, String> revisions = new LinkedHashMap<>();
     private DirectoryIndex index = new DirectoryIndex(data);
     private volatile boolean cancelled;
     private Runnable active;
@@ -196,6 +199,7 @@ final class DirectoryLoad {
                 break;
             }
             revision = result.state();
+            if (revision != null) revisions.put(source, revision);
             first = false;
             target.putAll(result.objects());
             if (!result.notFound().isEmpty()) issues.putIfAbsent(source, "dir.missing");
@@ -312,6 +316,7 @@ final class DirectoryLoad {
     /**
      * Publishes an immutable snapshot of source progress.
      *
+     * @param revisions last verified per-collection Get states, when supplied by this server
      * @param done whether the scan has reached its terminal state
      */
     private void publish(boolean done) {
@@ -322,6 +327,7 @@ final class DirectoryLoad {
                         loaded,
                         total,
                         Map.copyOf(issues),
+                        Map.copyOf(revisions),
                         done,
                         cancelled,
                         java.time.Instant.now()));
