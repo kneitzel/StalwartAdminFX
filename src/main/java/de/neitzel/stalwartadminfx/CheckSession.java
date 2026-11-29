@@ -2,6 +2,7 @@ package de.neitzel.stalwartadminfx;
 
 import com.google.gson.Gson;
 import de.neitzel.stalwartadminfx.checks.protocol.*;
+import de.neitzel.stalwartadminfx.checks.mail.*;
 import de.neitzel.stalwartadminfx.checks.CheckEngine;
 import de.neitzel.stalwartadminfx.checks.CheckPlan;
 import de.neitzel.stalwartadminfx.checks.CheckRun;
@@ -34,9 +35,10 @@ final class CheckSession {
      * @param name operator-assigned label, or null to display the target alias
      * @param target public alias written in checkpoints
      * @param directory local measurement directory, or null for network and history-only targets
-     * @param protocol configured network target, or null for filesystem and history-only targets
+     * @param protocol configured network target or null
+     * @param mail configured delivery target or null
      */
-    record Profile(UUID id, String name, String target, Path directory, ProtocolTarget protocol) {
+    record Profile(UUID id, String name, String target, Path directory, ProtocolTarget protocol, MailTarget mail) {
         /**
          * Creates the original filesystem or history-only selection.
          * @param id stable selection UUID
@@ -44,9 +46,9 @@ final class CheckSession {
          * @param target public target alias
          * @param directory local probe directory or null for history only
          */
-        Profile(UUID id,String name,String target,Path directory) { this(id,name,target,directory,null); }
+        Profile(UUID id,String name,String target,Path directory) { this(id,name,target,directory,null,null); }
         /** @return whether the selection has a current executable configuration */
-        boolean runnable() { return directory != null || protocol != null; }
+        boolean runnable() { return directory != null || protocol != null || mail != null; }
     }
 
     /**
@@ -110,7 +112,11 @@ final class CheckSession {
             throw new IOException("Invalid check-profiles.json", invalid);
         }
         for(var target:ProtocolTargets.load(workspace)) {
-            var profile=new Profile(target.id(),target.name(),target.alias(),null,target);
+            var profile=new Profile(target.id(),target.name(),target.alias(),null,target,null);
+            if(loaded.putIfAbsent(target.id(),profile)!=null) throw new IOException("Duplicate target ID");
+        }
+        for (var target:MailTargets.load(workspace)) {
+            var profile=new Profile(target.id(),target.name(),target.alias(),null,null,target);
             if(loaded.putIfAbsent(target.id(),profile)!=null) throw new IOException("Duplicate target ID");
         }
         configured = loaded;
@@ -157,6 +163,7 @@ final class CheckSession {
         return submit(() -> {
             var profile = configured().get(id);
             if (profile == null) throw new IllegalArgumentException("No configured probe profile");
+            if (profile.mail()!=null) return MailChecks.start(engine(),profile.mail(),CheckPlan.Point.DESKTOP,CheckPlan.Source.MANUAL,System::getenv);
             if (profile.protocol()!=null) return engine().start(ProtocolChecks.plan(profile.protocol(),CheckPlan.Point.DESKTOP,service),CheckPlan.Source.MANUAL);
             Path target = profile.directory();
             var read = new CheckPlan.Step("store-read", CheckPlan.Point.DESKTOP, deadline ->
@@ -187,6 +194,24 @@ final class CheckSession {
             records.removeIf(value->value.id().equals(target.id()));
             records.add(target);
             ProtocolTargets.save(workspace,records);
+            configured=null;
+            return null;
+        });
+    }
+
+    /**
+     * Persists a configured end-to-end mail route for manual and scheduled use.
+     * @param target validated sender and receiver settings without secrets
+     * @return completion after the editor's changes are durable
+     */
+    CompletionStage<Void> save(MailTarget target) {
+        return submit(()->{
+            var existing=configured().get(target.id());
+            if(existing!=null && existing.mail()==null) throw new IllegalArgumentException("Target ID already used");
+            var targets=new java.util.ArrayList<>(MailTargets.load(workspace));
+            targets.removeIf(value->value.id().equals(target.id()));
+            targets.add(target);
+            MailTargets.save(workspace,targets);
             configured=null;
             return null;
         });

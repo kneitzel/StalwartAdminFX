@@ -93,13 +93,16 @@ final class OperationsView extends VBox implements AutoCloseable {
                 refresh();
             }));
         });
+        var addMail=new Button();
+        addMail.setId("check-add-mail");addMail.textProperty().bind(messages.observable("mail.add"));
+        addMail.setOnAction(event->editMail(null));
         var addTarget=new Button();
         addTarget.setId("check-add-target"); editTarget.setId("check-edit-target");
         addTarget.textProperty().bind(messages.observable("probe.add"));
         editTarget.textProperty().bind(messages.observable("probe.edit"));
         editTarget.setDisable(true);
         addTarget.setOnAction(event->editProtocol(null,owner.get()));
-        editTarget.setOnAction(event->{ var selected=profiles.getValue(); if(selected!=null && selected.protocol()!=null) editProtocol(selected.protocol(),owner.get()); });
+        editTarget.setOnAction(event->{ var selected=profiles.getValue(); if(selected!=null && selected.protocol()!=null) editProtocol(selected.protocol(),owner.get()); else if(selected!=null && selected.mail()!=null) editMail(selected.mail()); });
         cancel.textProperty().bind(messages.observable("check.cancel"));
         cancel.setOnAction(event -> {
             var selected = runs.getSelectionModel().getSelectedItem();
@@ -141,7 +144,7 @@ final class OperationsView extends VBox implements AutoCloseable {
         setVgrow(body, Priority.ALWAYS);
         error.setManaged(false);
         error.setVisible(false);
-        getChildren().addAll(new javafx.scene.layout.FlowPane(8,4, profiles, start, cancel, addTarget, editTarget, keep, retention), error, body);
+        getChildren().addAll(new javafx.scene.layout.FlowPane(8,4, profiles, start, cancel, addTarget, addMail, editTarget, keep, retention), error, body);
         language.localeProperty().addListener(localeListener);
         polling.setCycleCount(Timeline.INDEFINITE);
         polling.play();
@@ -159,6 +162,19 @@ final class OperationsView extends VBox implements AutoCloseable {
             checks.save(target).whenComplete((ignored,error)->Platform.runLater(()->{
                 if(closed) return;
                 if(error!=null) { showFailure(); return; }
+                switchProfile(target.id());
+            })));
+    }
+
+    /**
+     * Adds or edits a delivery target and selects it after persistence.
+     * @param before target to edit, or null when adding
+     */
+    private void editMail(de.neitzel.stalwartadminfx.checks.mail.MailTarget before) {
+        MailEditor.show(getScene().getWindow(),messages,before).ifPresent(target ->
+            checks.save(target).whenComplete((ignored,error)->Platform.runLater(()->{
+                if(closed) return;
+                if(error!=null){ showFailure(); return; }
                 switchProfile(target.id());
             })));
     }
@@ -244,7 +260,7 @@ final class OperationsView extends VBox implements AutoCloseable {
             }
             if (choice.isEmpty()) { switchProfile(profiles.getValue().id()); return; }
             start.setDisable(!choice.get().runnable());
-            editTarget.setDisable(choice.get().protocol() == null);
+            editTarget.setDisable(choice.get().protocol() == null && choice.get().mail()==null);
             confirmedDays = state.days();
             setDays(confirmedDays);
             retention.setDisable(false);
@@ -303,8 +319,9 @@ final class OperationsView extends VBox implements AutoCloseable {
             text.append('\n').append(alias(phase.name())).append(" · ").append(messages.text("check.point." + phase.point()))
                     .append(" · ").append(status(phase.status())).append(" · ").append(time(phase.started())).append(" · ").append(duration);
             if (!phase.evidence().isEmpty()) {
-                String key="probe.result."+phase.evidence();
-                text.append("\n    ").append(messages.defines(key)?messages.text(key):phase.evidence());
+                String[] fields=phase.evidence().split(" ",2);
+                String key="probe.result."+fields[0];
+                text.append("\n    ").append(messages.defines(key)?messages.text(key)+(fields.length>1?" "+fields[1]:""):phase.evidence());
             }
         }
         details.setText(text.toString());

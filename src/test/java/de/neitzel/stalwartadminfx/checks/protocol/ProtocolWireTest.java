@@ -78,39 +78,7 @@ class ProtocolWireTest {
     @Test
     void trustedCertificateNameAndExpiryAreIndependentOfHealthStatus(@TempDir Path dir)
             throws Exception {
-        Path ks = dir.resolve("fixture.p12");
-        String pwd = "local-fixture";
-        var keytool =
-                new ProcessBuilder(
-                                Path.of(System.getProperty("java.home"), "bin", "keytool")
-                                        .toString(),
-                                "-genkeypair",
-                                "-alias",
-                                "local",
-                                "-dname",
-                                "CN=localhost",
-                                "-ext",
-                                "SAN=dns:localhost,ip:127.0.0.1",
-                                "-keyalg",
-                                "EC",
-                                "-validity",
-                                "2",
-                                "-keystore",
-                                ks.toString(),
-                                "-storepass",
-                                pwd,
-                                "-keypass",
-                                pwd)
-                        .redirectErrorStream(true)
-                        .start();
-        assertEquals(0, keytool.waitFor(), new String(keytool.getInputStream().readAllBytes()));
-        var store = KeyStore.getInstance(ks.toFile(), pwd.toCharArray());
-        var keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
-        keys.init(store, pwd.toCharArray());
-        var trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
-        trust.init(store);
-        var ssl = SSLContext.getInstance("TLS");
-        ssl.init(keys.getKeyManagers(), trust.getTrustManagers(), null);
+        var ssl = de.neitzel.stalwartadminfx.LoopbackTls.create(dir);
         var server = HttpsServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.setHttpsConfigurator(new HttpsConfigurator(ssl));
         server.createContext(
