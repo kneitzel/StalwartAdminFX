@@ -55,6 +55,7 @@ import java.util.concurrent.Executors;
 final class Workspace {
     private static final List<String> PANELS = List.of("explorer", "domain-note", "queue-note", "inspector", "operations");
     private final WorkspaceFiles files;
+    private final CheckSession checks;
     private final Stage stage;
     private final Localizer language;
     private final Messages messages;
@@ -88,6 +89,7 @@ final class Workspace {
     Workspace(Stage stage, WorkspaceFiles files, Locale initialLanguage, ExecutorService writes) throws IOException {
         this.writes = writes;
         this.files = files;
+        checks = new CheckSession(files.directory());
         this.stage = stage;
         var stored = files.saved();
         var locale = stored == null || stored.language() == null ? initialLanguage : Locale.forLanguageTag(stored.language());
@@ -110,13 +112,16 @@ final class Workspace {
         options.setFloatingWindowCustomizer(configuration ->
                 configuration.setMenuBarFactory(window -> menus()));
         options.setFallbackTarget(DockTarget.area("editors"));
-        options.setBeforeShutdown(request -> preserveInvalidLayout
-                ? CompletableFuture.completedFuture(ShutdownDecision.PROCEED)
-                : saveLayout(request.snapshot()).thenApply(ok -> ok ? ShutdownDecision.PROCEED : ShutdownDecision.CANCEL));
+        options.setBeforeShutdown(request -> {
+            var saved = preserveInvalidLayout ? CompletableFuture.completedFuture(true) : saveLayout(request.snapshot());
+            return saved.thenCompose(ok -> ok ? checks.close().thenApply(ignored -> ShutdownDecision.PROCEED)
+                    : CompletableFuture.completedFuture(ShutdownDecision.CANCEL));
+        });
         docking = DockingManager.attach(stage, pane, options);
         shell.setTop(menus());
         stage.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN, event -> {
             themes.close();
+            checks.close();
             writes.shutdown();
         });
 
@@ -263,11 +268,15 @@ final class Workspace {
         Node content = switch (name) {
             case "explorer" -> explorer();
             case "inspector" -> label("inspect.local");
-            case "operations" -> label("operations.empty");
+            case "operations" -> new OperationsView(checks, language, messages);
             default -> throw new IllegalArgumentException(name);
         };
         Dockable dockable = new Dockable(new DockableId(name), content);
         dockable.titleProperty().bind(messages.observable(name));
+        if (content instanceof OperationsView operations) {
+            dockable.setOnClosed(operations::close);
+            dockable.setOnDiscarded(operations::close);
+        }
         return dockable;
     }
 

@@ -204,6 +204,22 @@ class WorkspaceTest {
     }
 
     @Test
+    void manuallyStartedCheckShowsLastSuccessfulStageAndPointAfterRestart(FxFixture fx, @TempDir Path dir) throws Exception {
+        var first = open(fx, dir);
+        var panel = fx.call(() -> first.app.docking().findDockable(new DockableId("operations")).orElseThrow().getContent());
+        fx.await("start control ready", () -> panel.lookup("#start-check") instanceof Button start && !start.isDisabled());
+        fx.run(() -> ((Button) panel.lookup("#start-check")).fire());
+        fx.await("successful local write check", () ->
+                ((javafx.scene.control.Label) panel.lookup("#check-details")).getText().contains("Last success: Write and read back · Desktop"));
+        close(fx, first);
+        var second = open(fx, dir);
+        var reopened = fx.call(() -> second.app.docking().findDockable(new DockableId("operations")).orElseThrow().getContent());
+        fx.await("history restored", () ->
+                ((javafx.scene.control.Label) reopened.lookup("#check-details")).getText().contains("Last success: Write and read back · Desktop"));
+        close(fx, second);
+    }
+
+    @Test
     void restoresPreferencesAndFitsRemovedDisplayBounds(FxFixture fx, @TempDir Path dir) throws Exception {
         var first = open(fx, dir);
         fx.run(() -> {

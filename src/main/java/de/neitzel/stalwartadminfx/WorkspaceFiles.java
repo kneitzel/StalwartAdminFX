@@ -70,6 +70,12 @@ final class WorkspaceFiles {
     }
 
     /**
+     * Returns the base directory for local workspace files and diagnostic history.
+     * @return absolute directory chosen at launch
+     */
+    Path directory() { return directory; }
+
+    /**
      * Exposes the layout loaded during startup.
      * @return previous preferences or null for a fresh workspace
      */

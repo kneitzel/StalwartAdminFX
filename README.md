@@ -25,3 +25,17 @@ Die Tests starten JavaFX mit dem Headless-Toolkit. Sie bedienen die echten Fenst
 - Unter **Darstellung** zwischen Deutsch und Englisch sowie Hell und Dunkel wechseln. Das nächste gespeicherte Layout enthält diese Auswahl.
 
 Die Anwendung legt ihr Arbeitsverzeichnis unter macOS in `~/Library/Application Support/StalwartAdminFX`, unter Windows in `%APPDATA%/StalwartAdminFX` und unter Linux im XDG-Konfigurationsverzeichnis an. `layout.json` enthält Anordnung, Geometrie und Darstellungseinstellungen. Erst nach dem Speichern eines Editors entsteht die jeweilige Textdatei `domain-note.txt` oder `queue-note.txt`. Für einen separaten Arbeitsplatz kann die Anwendung mit dem JavaFX-Argument `--store=/absoluter/pfad` gestartet werden.
+
+## Prüfläufe und Verlauf
+
+Unter **Fenster → Betrieb** prüft **Lokale Prüfung starten** vom Messpunkt Desktop aus, ob der Arbeitsplatz lesbar ist und ob sich eine temporäre Textdatei schreiben und zurücklesen lässt. Die Datei wird anschließend entfernt. Diese Prüfung hat eine gemeinsame Frist von zehn Sekunden für beide Schritte. Für eine Server- oder Zustellprüfung ist ein entsprechender Prüfplan mit seinen Messpunkten erforderlich.
+
+Wählen Sie einen Lauf im Verlauf aus. Die Detailansicht zeigt Lauf-ID, Profil-ID, Auslöser, Frist, letzte erfolgreiche Stufe und deren Messpunkt. Bei jeder begonnenen Stufe stehen Beginn, Befund und gemessene Dauer. Mit **Lauf abbrechen** stoppen Sie die gewählte laufende Prüfung. Ein fehlender Messwert, eine abgelaufene Frist und ein vom Benutzer abgebrochener Lauf haben eigene Zustände.
+
+**Aufbewahrung (Tage)** legt für das lokale Prüfprofil 1 bis 3650 Tage fest. Der Standard beträgt 30 Tage. Eine kürzere Aufbewahrung entfernt abgelaufene abgeschlossene Läufe dieses Profils sofort. Die Datei `checks/history.json` im Arbeitsplatz enthält technische Ziel- und Stufenbezeichner, IDs, Zeitpunkte, Messpunkte und Zustände. Probeninhalte, Zugangsdaten und Ausnahmetexte werden nicht aufgenommen. Beim Öffnen markiert die Anwendung nach einem Prozessabbruch unvollständig gespeicherte Läufe als unterbrochen. Der letzte belegte Zeitpunkt dient dann als Ende. Eine zweite Instanz kann denselben Verlauf erst öffnen, nachdem die erste ihn freigegeben hat.
+
+### Prüfpläne erweitern
+
+Der JavaFX-unabhängige Kern liegt im Paket `de.neitzel.stalwartadminfx.checks`. Jeder `CheckPlan` erhält eine stabile Profil-UUID, einen öffentlichen Zielbezeichner, eine gemeinsame Frist und geordnete Schritte. Jeder Schritt definiert einen öffentlichen Bezeichner, einen Messpunkt und eine `Probe`. Die Bezeichner stammen aus der Konfiguration. Adapter halten Verbindungsparameter und Anmeldedaten ausschließlich im Speicher. Jede Probe beachtet die übergebene Frist, reagiert auf Thread-Unterbrechung und gibt ihre Ressourcen vor der Rückkehr frei.
+
+`CheckEngine.start(plan, source)` liefert Lauf-ID und einen Abschluss, an dem der Aufrufer den letzten gespeicherten Zustand oder einen Speicherfehler erhält. `cancel(id)` unterbricht die einzelne Messung. Journalzugriffe und `close()` gehören auf einen Hintergrundthread. Die JavaFX-Anbindung serialisiert diese Aufrufe. Der Prüfkern führt die Pläne verschiedener Profile auf unabhängigen virtuellen Threads aus.
