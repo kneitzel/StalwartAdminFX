@@ -32,6 +32,10 @@ final class BrowserLogin implements AutoCloseable {
      * @param redirectUri callback URI bound to this request
      */
     record Grant(String code, String verifier, URI redirectUri) {
+        /**
+         * Supplies a diagnostic label suitable for logs.
+         * @return a constant description that omits the authorization code and verifier
+         */
         @Override
         public String toString() {
             return "OAuth callback";

@@ -80,7 +80,9 @@ final class TelemetryGrid {
                 Column.text("event", 140, Row::title),
                 Column.decimal("rate", 75, r -> r.rate() == null ? "—" : numbers.format(r.rate()),
                         r -> r.rate() == null ? null : BigDecimal.valueOf(r.rate())),
-                Column.text("queue", 120, r -> r.queue().isEmpty() ? noQueue : r.queue()),
+                new Column("queue", 120, r -> r.queue().isEmpty() ? noQueue : r.queue(),
+                        new MemoryColumn<>("queue", MemoryColumn.Kind.TEXT, r -> r.queue().isEmpty()
+                                ? null : new FilterValue.Text(r.queue()))),
                 Column.text("detail", 400, Row::details));
         var source = new MemoryGridSource<>(() -> observations, Row::sequence, Long::compare,
                 columns.stream().map(Column::query).toList(), ForkJoinPool.commonPool(), 500);
@@ -98,11 +100,14 @@ final class TelemetryGrid {
         }, source);
         grid.setLocale(locale);
         grid.setId("telemetryRows");
+        var types = new LinkedHashMap<String, String>();
         for (var column : columns) {
+            types.put(column.id(), column.query().kind().name());
             var filter = column.query().kind() == MemoryColumn.Kind.TEXT
                     ? FilterColumn.text() : FilterColumn.number(locale, false, null, null);
             grid.configureFilter(column.id(), filter);
         }
+        grid.configureSetups("telemetry", 1, types, java.util.Map.of());
         return grid;
     }
 

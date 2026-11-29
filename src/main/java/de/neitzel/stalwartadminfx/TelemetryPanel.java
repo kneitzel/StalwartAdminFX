@@ -3,6 +3,7 @@ package de.neitzel.stalwartadminfx;
 import de.neitzel.fx.docking.*;
 import de.neitzel.fx.i18n.*;
 import de.neitzel.fx.view.*;
+import de.neitzel.grid.GridSetup;
 import de.neitzel.net.jmap.core.*;
 import de.neitzel.net.jmap.stalwart.management.*;
 import de.neitzel.net.jmap.stalwart.management.TelemetrySnapshot.Source;
@@ -246,10 +247,17 @@ final class TelemetryPanel implements AutoCloseable {
     private void rebuildGrid(boolean keepQuery) {
         var query = keepQuery && table != null ? table.stateProperty().get().requested() : null;
         Long selected = keepQuery && table != null ? table.selectedKeyProperty().get() : null;
+        var columns = keepQuery && table != null ? table.snapshotSetup().columns() : List.<GridSetup.ColumnState>of();
+        var hidden = columns.stream().map(GridSetup.ColumnState::id).filter(id -> !table.isColumnVisible(id)).toList();
         if (table != null) table.close();
         table = TelemetryGrid.create(messages, observations, this::time);
         table.selectedElementProperty().addListener((obs, old, current) -> updateControls());
         gridHost.getChildren().setAll(table);
+        if (!columns.isEmpty()) {
+            table.setColumnOrder(columns.stream().map(GridSetup.ColumnState::id).toList());
+            for (var column : columns) table.setColumnWidth(column.id(), column.width());
+            for (String id : hidden) table.setColumnVisible(id, false);
+        }
         if (query == null) {
             table.load();
         } else {

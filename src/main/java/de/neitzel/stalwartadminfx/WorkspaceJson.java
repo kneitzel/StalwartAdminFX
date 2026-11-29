@@ -57,9 +57,24 @@ final class WorkspaceJson {
      */
     private record Identifier<T>(Function<T, String> print, Function<String, T> parse)
             implements JsonSerializer<T>, JsonDeserializer<T> {
+        /**
+         * Writes the stable identifier as a JSON string.
+         * @param value typed docking identifier
+         * @param type declared type supplied by Gson
+         * @param context Gson context for nested layout values
+         * @return JSON string containing the portable ID
+         */
         @Override public JsonElement serialize(T value, Type type, JsonSerializationContext context) {
             return new JsonPrimitive(print.apply(value));
         }
+        /**
+         * Reads a string identifier and checks that the stored value is a JSON string.
+         * @param json stored identifier
+         * @param type declared type supplied by Gson
+         * @param context Gson context for nested layout values
+         * @return typed docking identifier
+         * @throws JsonParseException if the stored value is not a string
+         */
         @Override public T deserialize(JsonElement json, Type type, JsonDeserializationContext context) {
             if (!json.isJsonPrimitive() || !json.getAsJsonPrimitive().isString()) {
                 throw new JsonParseException("An identity must be a string");
@@ -75,6 +90,14 @@ final class WorkspaceJson {
      */
     private record Tagged<T>(Map<String, Class<? extends T>> variants)
             implements JsonSerializer<T>, JsonDeserializer<T> {
+        /**
+         * Writes the layout value with its registered variant discriminator.
+         * @param value concrete dock layout value
+         * @param type declared type supplied by Gson
+         * @param context Gson context for nested layout values
+         * @return object containing the kind and variant fields
+         * @throws JsonParseException if the variant has no registered discriminator
+         */
         @Override public JsonElement serialize(T value, Type type, JsonSerializationContext context) {
             var variant = variants.entrySet().stream().filter(entry -> entry.getValue() == value.getClass())
                     .findFirst().orElseThrow(() -> new JsonParseException("Unsupported stored layout value"));
@@ -82,6 +105,14 @@ final class WorkspaceJson {
             object.addProperty("kind", variant.getKey());
             return object;
         }
+        /**
+         * Resolves the stored variant discriminator against the supported layout types.
+         * @param json tagged layout object
+         * @param type declared type supplied by Gson
+         * @param context Gson context for nested layout values
+         * @return decoded layout variant
+         * @throws JsonParseException if the kind is absent or unrecognized
+         */
         @Override public T deserialize(JsonElement json, Type type, JsonDeserializationContext context) {
             JsonObject object = json.getAsJsonObject();
             JsonElement kind = object.get("kind");
@@ -98,6 +129,13 @@ final class WorkspaceJson {
         /** Creates the adapter for persisted window geometry. */
         private Bounds() {}
 
+        /**
+         * Writes window geometry as named coordinates and dimensions.
+         * @param value window bounds in screen coordinates
+         * @param type declared type supplied by Gson
+         * @param context Gson context for nested layout values
+         * @return object containing x, y, width and height
+         */
         @Override public JsonElement serialize(Rectangle2D value, Type type, JsonSerializationContext context) {
             JsonObject object = new JsonObject();
             object.addProperty("x", value.getMinX());
@@ -106,6 +144,13 @@ final class WorkspaceJson {
             object.addProperty("height", value.getHeight());
             return object;
         }
+        /**
+         * Reconstructs the window bounds from stored coordinates and dimensions.
+         * @param json stored window geometry
+         * @param type declared type supplied by Gson
+         * @param context Gson context for nested layout values
+         * @return bounds in screen coordinates
+         */
         @Override public Rectangle2D deserialize(JsonElement json, Type type, JsonDeserializationContext context) {
             JsonObject object = json.getAsJsonObject();
             return new Rectangle2D(object.get("x").getAsDouble(), object.get("y").getAsDouble(),

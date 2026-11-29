@@ -91,6 +91,10 @@ record ServerProfile(
                         (origin + "|" + method + "|" + clientId).getBytes(StandardCharsets.UTF_8));
     }
 
+    /**
+     * Formats the profile label used in account selection.
+     * @return display name with its environment when one is set
+     */
     @Override
     public String toString() {
         return environment.isEmpty() ? name : name + " · " + environment;

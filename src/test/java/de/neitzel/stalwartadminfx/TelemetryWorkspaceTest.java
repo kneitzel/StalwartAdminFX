@@ -9,6 +9,8 @@ import de.neitzel.fx.docking.DockableId;
 import de.neitzel.fx.i18n.Localizer;
 import de.neitzel.fx.test.*;
 import de.neitzel.fx.view.DataGrid;
+import de.neitzel.grid.ColumnWidth;
+import de.neitzel.grid.MissingFilter;
 import de.neitzel.grid.GridCoordinator;
 import de.neitzel.grid.GridRow;
 import de.neitzel.grid.SortKey;
@@ -696,6 +698,29 @@ class TelemetryWorkspaceTest {
                                 displayed(panel).size() == 1
                                         && displayed(panel).getFirst().rate()
                                                 == null);
+                var order = List.of("event", "measured", "observed", "rate", "queue", "detail", "node");
+                fx.run(() -> {
+                    var view = grid(panel);
+                    view.setColumnOrder(order);
+                    view.setColumnVisible("node", false);
+                    view.setColumnWidth("event", new ColumnWidth.Explicit(240));
+                    view.setFilters(List.of(new MissingFilter("queue", true)));
+                });
+                fx.await("missing queue reference matches the sample", () -> displayed(panel).size() == 1);
+                fx.run(() -> {
+                    var bar = (MenuBar) ((BorderPane) stage.getScene().getRoot()).getTop();
+                    bar.getMenus().stream().flatMap(menu -> menu.getItems().stream())
+                            .filter(item -> "german".equals(item.getId())).findFirst().orElseThrow().fire();
+                });
+                fx.await("same filter after language switch", () ->
+                        Locale.GERMAN.equals(grid(panel).getLocale()) && displayed(panel).size() == 1);
+                fx.run(() -> {
+                    var setup = grid(panel).snapshotSetup();
+                    assertEquals(List.of(new MissingFilter("queue", true)), setup.filters());
+                    assertEquals(order, setup.columns().stream().map(c -> c.id()).toList());
+                    assertEquals(new ColumnWidth.Explicit(240), setup.columns().getFirst().width());
+                    assertFalse(grid(panel).isColumnVisible("node"));
+                });
             } finally {
                 fx.run(stage::hide);
             }
