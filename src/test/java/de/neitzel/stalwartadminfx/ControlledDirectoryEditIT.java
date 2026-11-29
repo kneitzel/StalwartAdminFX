@@ -14,6 +14,8 @@ import javafx.scene.control.*;
 import javafx.stage.*;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.net.URI;
@@ -24,7 +26,9 @@ import java.util.*;
  * Operator-path acceptance on a controlled Stalwart 1.2.1 instance using newly generated identities
  * only.
  */
+@ExtendWith(FixtureTrust.class)
 @FxTest
+@EnabledIfEnvironmentVariable(named = "STALWART_FX_FIXTURE", matches = ".+")
 class ControlledDirectoryEditIT {
     @Test
     void createsAnAccountAndFindsThenDisablesItsForeignDomainAlias(FxFixture fx, @TempDir Path dir)
@@ -40,10 +44,6 @@ class ControlledDirectoryEditIT {
         var origin = URI.create(config.get("base_url").getAsString());
         assertEquals("https", origin.getScheme());
         assertEquals("127.0.0.1", origin.getHost());
-        System.setProperty("javax.net.ssl.trustStore", config.get("truststore_file").getAsString());
-        System.setProperty(
-                "javax.net.ssl.trustStorePassword",
-                config.get("truststore_password").getAsString());
         String ownDomain = config.get("domain").getAsString();
         String foreignDomain = "alternate-write." + ownDomain;
         new ServerProfiles(dir)
@@ -225,7 +225,9 @@ class ControlledDirectoryEditIT {
         fx.run(
                 () -> {
                     button(stage.getScene().getRoot(), "openDirectory").fire();
-                    ((TextField) stage.getScene().lookup("#directorySearch")).setText(term);
+                    var search = (TextField) stage.getScene().lookup("#directorySearch");
+                    search.setText(term);
+                    search.fireEvent(new javafx.event.ActionEvent());
                 });
         var grid =
                 fx.call(
@@ -235,7 +237,12 @@ class ControlledDirectoryEditIT {
         fx.await(
                 "global directory result",
                 () ->
-                        grid.stateProperty().get().result() != null
+                        ((Label) stage.getScene().lookup("#directoryProgress"))
+                                        .getText()
+                                        .contains("Loaded")
+                                && grid.stateProperty().get().phase()
+                                        == de.neitzel.grid.GridCoordinator.Phase.READY
+                                && grid.stateProperty().get().result() != null
                                 && grid.stateProperty().get().result().rows().stream()
                                         .anyMatch(
                                                 r ->
