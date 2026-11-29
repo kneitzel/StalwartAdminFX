@@ -4,14 +4,11 @@ StalwartAdminFX ist ein JavaFX-Arbeitsplatz zur Verwaltung und Überwachung von 
 
 ## Bauen und starten
 
-Voraussetzungen sind ein JDK 25 ab Wartungsstand 25.0.5.1 und das zum POM passende NeitzelLib-Snapshot. Mit `./mvnw -v` lässt sich das tatsächlich verwendete JDK prüfen. Unter Linux benötigt der Image-Build außerdem `objcopy` (auf Debian und Ubuntu im Paket `binutils`). Der Maven-Wrapper liegt im Checkout. Die folgenden Befehle verwenden vom StalwartAdminFX-Checkout aus eine separate lokale Maven-Ablage für diesen Entwicklungsstand. Bei einem anderen Verzeichnislayout den Pfad zum NeitzelLib-Checkout anpassen.
+Voraussetzung ist ein JDK 25 ab Wartungsstand 25.0.5.1. Maven bezieht NeitzelLib 1.0.8 aus der Gitea-Registry. Mit `./mvnw -v` lässt sich das tatsächlich verwendete JDK prüfen. Unter Linux benötigt der Image-Build außerdem `objcopy` (auf Debian und Ubuntu im Paket `binutils`).
 
 ```sh
-repo="$PWD/target-maven-repository"
-../NeitzelLib/mvnw -f ../NeitzelLib/pom.xml "-Dmaven.repo.local=$repo" \
-  -pl fx-injection,fx-test,net -am -DskipTests install
-./mvnw "-Dmaven.repo.local=$repo" clean verify
-./mvnw "-Dmaven.repo.local=$repo" javafx:run
+./mvnw clean verify
+./mvnw javafx:run
 ```
 
 Die Maven-Phase `package` erzeugt mit `jpackage` automatisch ein App-Image für das aktuelle Betriebssystem und die aktuelle Architektur. Auch der oben gezeigte `clean verify`-Aufruf baut dieses Image. Das Image enthält den Desktop-Launcher, JavaFX und die Java-Laufzeit. Zum Weitergeben das vollständige Bundle bzw. Verzeichnis kopieren.
