@@ -209,11 +209,12 @@ class ProtocolWireTest {
     @Test
     void allDnsKindsReportResolverAndSelectedPublicData() throws Exception {
         try (var server = new DatagramSocket(0, InetAddress.getLoopbackAddress())) {
-            var outcomes = List.of(DNS_MX, DNS_A, DNS_AAAA, DNS_SPF, DNS_DKIM, DNS_DMARC);
+            var outcomes = List.of(DNS_MX, DNS_A, DNS_AAAA, DNS_SPF, DNS_DKIM, DNS_DMARC, DNS_SPF, DNS_DMARC);
             var responder =
                     Thread.startVirtualThread(
                             () -> {
                                 try {
+                                    int page=0;
                                     for (var method : outcomes) {
                                         byte[] buf = new byte[4096];
                                         var packet = new DatagramPacket(buf, buf.length);
@@ -268,7 +269,11 @@ class ProtocolWireTest {
                                                                     "v=DMARC1; p=reject");
                                                     default -> throw new AssertionError();
                                                 };
+                                        if (method == DNS_SPF)
+                                            answer = new TXTRecord(q.getName(),DClass.IN,60,"v=spf1 exists:%{l1r,}.example.org -all");
                                         reply.addRecord(answer, Section.ANSWER);
+                                        if (page++ >= 6) reply.addRecord(new TXTRecord(q.getName(),DClass.IN,60,
+                                                method == DNS_SPF ? "v=spf1 +all" : "v=DMARC1; p=none"),Section.ANSWER);
                                         byte[] out = reply.toWire();
                                         server.send(
                                                 new DatagramPacket(
@@ -280,9 +285,10 @@ class ProtocolWireTest {
                                     throw new AssertionError(ex);
                                 }
                             });
+            int index=0;
             for (var method : outcomes) {
                 var observed = observe(target(method, "fixture.test", server.getLocalPort(), 0));
-                assertEquals(SUCCESS, observed.finding());
+                assertEquals(index++ < 6 ? SUCCESS : FAILED, observed.finding());
                 assertTrue(observed.evidence().contains("127.0.0.1:" + server.getLocalPort()));
                 assertFalse(observed.evidence().contains("dGVzdA=="));
             }

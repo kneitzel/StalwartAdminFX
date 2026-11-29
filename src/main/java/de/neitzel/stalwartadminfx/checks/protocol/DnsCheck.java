@@ -78,6 +78,9 @@ final class DnsCheck {
             else value = record.rdataToString();
             if (value != null) data.add(value);
         }
+        boolean multiplePolicies = data.size() > 1 && (target.method() == ProtocolTarget.Method.DNS_SPF
+                || target.method() == ProtocolTarget.Method.DNS_DMARC);
+        if (multiplePolicies) return new Observation(FAILED, source + "Multiple policy records (" + data.size() + ")");
         return new Observation(
                 data.isEmpty() ? FAILED : SUCCESS,
                 source + (data.isEmpty() ? "NODATA" : String.join(" | ", data)));
@@ -93,7 +96,7 @@ final class DnsCheck {
      */
     private static String policy(ProtocolTarget.Method method, String text) throws Exception {
         if (method == ProtocolTarget.Method.DNS_SPF)
-            return text.matches("(?i)v=spf1(?: [a-z0-9_:.%{}=/+~? !*\\-]+)?") ? text : null;
+            return text.matches("(?i)v=spf1(?: [\\x20-\\x7e]*)?") ? text : null;
         var tags = new LinkedHashMap<String, String>();
         for (String item : text.split(";")) {
             String[] pair = item.strip().split("=", 2);
