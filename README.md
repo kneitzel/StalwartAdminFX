@@ -237,7 +237,34 @@ Beim Anlegen eines Benutzers prüft Stalwart zusätzlich, ob der Aussteller dess
 
 ### Schreibabnahme auf einer isolierten VM
 
-Für die wiederholbare M2-Abnahme benötigt die private 1.2.1-Community-Fixture HTTPS auf Loopback, die lokale Domain `fx.test`, ihren SMTP-Submission-Port, die Test-CA sowie die privaten Hilfsdateien `api.py` und `profile.json`. Ein Betreiberzugang richtet kurzlebige, im Manifest identifizierte Objekte ein und entfernt sie am Ende. Die Desktop-Anmeldung nutzt einen eigenen eingeschränkten Testschlüssel. Die beiden fremden Konten haben ein effektives Recht, das dieser Schlüssel beim Aktualisieren gewähren darf. Der Testschlüssel ist einem separaten Fixture-Konto zugeordnet.
+Für die wiederholbare M2-Abnahme benötigt die private 1.2.1-Community-Fixture HTTPS auf Loopback, die lokale Domain `fx.test`, ihren SMTP-Submission-Port, die Test-CA und die private Konfiguration `profile.json`. Der HTTP-Client und die Seed-/Cleanup-Skripte liegen unter `src/test/fixtures/` und verwenden die Python-Standardbibliothek. Ein Betreiberzugang richtet kurzlebige, im Manifest identifizierte Objekte ein und entfernt sie am Ende. Die Desktop-Anmeldung nutzt einen eigenen eingeschränkten Testschlüssel. Die beiden fremden Konten haben ein effektives Recht, das dieser Schlüssel beim Aktualisieren gewähren darf. Der Testschlüssel ist einem separaten Fixture-Konto zugeordnet.
+
+Die Ausgangs-Standarddomain der isolierten VM muss `fx.test` sein. Der Betreiber benötigt Zugriff auf Session, Konto-Berechtigungen und Registry einschließlich Anlage eigener Testkonten und beschränkter API-Schlüssel. Ein separates Testpostfach unter `fx.test` dient zur authentifizierten SMTP-Empfängerprüfung via implizitem TLS. Das TLS-Zertifikat des Servers muss für die Loopback-IP gültig und von der Test-CA signiert sein.
+
+Folgende Felder in `$fixture/profile.json` eintragen. Die Werte in spitzen Klammern sind Platzhalter. Die privaten Dateien außerhalb des Checkouts mit eingeschränkten Dateirechten ablegen. In `base_url` den tatsächlich auf `127.0.0.1` erreichbaren HTTPS-Port und in `smtp_port` den SMTPS-Port eintragen.
+
+```json
+{
+  "base_url": "https://127.0.0.1:8443",
+  "domain": "fx.test",
+  "admin": "<Betreiber-Anmeldung>",
+  "admin_password": "<Betreiberpasswort>",
+  "sender": "<SMTP-Benutzer>@fx.test",
+  "sender_password": "<SMTP-Passwort>",
+  "smtp_port": 8465,
+  "ca_file": "/absoluter/pfad/ca.pem",
+  "truststore_file": "/absoluter/pfad/m2-trust.p12",
+  "truststore_password": "<Truststore-Passwort>"
+}
+```
+
+Den PKCS12-Truststore für den JavaFX-Test einmal mit derselben Test-CA anlegen. `keytool` fragt das Passwort interaktiv ab. Den Fingerabdruck der CA mit dem des eigenen Testsystems vergleichen und den Import bestätigen.
+
+```sh
+keytool -importcert -alias m2-ca -file "$fixture/ca.pem" \
+  -storetype PKCS12 -keystore "$fixture/m2-trust.p12"
+python3 -B -m unittest discover -s src/test/fixtures
+```
 
 ```sh
 python3 src/test/fixtures/m2.py "$fixture" prepare

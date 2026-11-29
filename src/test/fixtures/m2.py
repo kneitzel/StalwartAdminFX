@@ -6,11 +6,11 @@ import secrets
 import smtplib
 import ssl
 import sys
+from m2_api import FixtureApi
 from m2_dkim import capture, removable
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
 
 if not __debug__:
     sys.exit("This acceptance script requires enabled assertions")
@@ -24,16 +24,15 @@ profile = json.loads((fixture / "profile.json").read_text())
 endpoint = urlsplit(profile["base_url"])
 if endpoint.scheme != "https" or endpoint.hostname != "127.0.0.1" or profile["domain"] != "fx.test":
     sys.exit("Expected the isolated HTTPS loopback fx.test fixture")
-sys.path.insert(0, str(fixture))
-from api import call, request, p as private_credentials  # authenticated private fixture client
+api = FixtureApi(profile, ssl.create_default_context(cafile=profile["ca_file"]))
+request, call = api.request, api.call
 
 statefile = fixture / "m2-write.json"
 state = json.loads(statefile.read_text()) if statefile.exists() else {}
+
+
 def scoped_request(path, body=None):
-    req = Request(profile["base_url"] + path, data=json.dumps(body).encode() if body else None,
-                  headers={"Authorization": "Bearer " + state["key"], "Content-Type": "application/json"})
-    with urlopen(req, context=ssl.create_default_context(cafile=profile["ca_file"]), timeout=12) as response:
-        return json.load(response)
+    return request(path, body=body, bearer=state["key"])
 
 
 if args.command == "check":
@@ -51,14 +50,8 @@ def save():
 
 def observe(method, arguments):
     if args.command == "check":
-        envelope = scoped_request("/jmap/", {"using": ["urn:ietf:params:jmap:core", "urn:stalwart:jmap"],
-                                             "methodCalls": [[method, arguments, "read"]]})
-        name, data, _ = envelope["methodResponses"][0]
-        if name != method or data.get("accountId") != account:
-            raise RuntimeError("Limited reader could not verify fixture objects")
-    else:
-        data = call(method, arguments)
-    return data
+        return call(method, arguments, bearer=state["key"])
+    return call(method, arguments)
 
 
 def get(kind, ids, fields):
@@ -158,8 +151,8 @@ if args.command == "prepare":
     create("issuer", "Account", {"@type": "User", "name": issuer_name, "domainId": state["original"],
            "roles": {"@type": "User"}, "credentials": {"0": {"@type": "Password", "secret": state["issuerPassword"]}},
            "permissions": {"@type": "Replace", "enabledPermissions": dict.fromkeys(rights | {"sysApiKeyCreate", "sysApiKeyDestroy", "sysApiKeyGet"}, True)}})
-    private_credentials["m2issuer"] = issuer_name + "@fx.test"
-    private_credentials["m2issuer_password"] = state["issuerPassword"]
+    profile["m2issuer"] = issuer_name + "@fx.test"
+    profile["m2issuer_password"] = state["issuerPassword"]
     issuer_account = request("/.well-known/jmap", "m2issuer")["primaryAccounts"]["urn:stalwart:jmap"]
     create("keyId", "ApiKey", {"description": "M2 fixture " + state["prefix"], "expiresAt": expiry,
                                "permissions": {"@type": "Replace", "permissions": dict.fromkeys(rights, True)}}, "m2issuer", issuer_account)
