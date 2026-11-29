@@ -19,6 +19,7 @@ import java.util.*;
 
 /** Explicit UI integration against a controlled Stalwart 1.2.1 Community file tracer. */
 @org.junit.jupiter.api.extension.ExtendWith(FixtureTrust.class)
+@org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "STALWART_FX_FIXTURE", matches = ".+")
 @FxTest
 class ControlledTelemetryIT {
     @Test

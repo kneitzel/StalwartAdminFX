@@ -265,6 +265,19 @@ class DomainDeletionTest {
         assertEquals("g", blocker.step().key());
         assertEquals("u", blocker.step().id());
         assertTrue(data.accounts.containsKey("u"));
+        run.refresh().get();
+        run.select(group, true);
+        run.start().get();
+        assertEquals(1, sent.size(), "A known, unselected blocker must not be retried or altered");
+        run.refresh().get();
+        reply = this::applied;
+        run.select(blocker.step(), true);
+        run.start().get();
+        assertEquals(2, sent.size());
+        assertEquals(DeletionPlan.Effect.MEMBERSHIP, sent.getLast().effect());
+        assertTrue(data.accounts.get("u").groups().isEmpty());
+        assertTrue(data.accounts.containsKey("g"));
+
     }
 
     @Test
@@ -297,5 +310,36 @@ class DomainDeletionTest {
         assertTrue(
                 run.view().rows().stream()
                         .noneMatch(row -> !row.step().domain() && row.selected()));
+    }
+    @Test
+    void resumesAfterAConfirmedStepAndAnAppliedWriteWithALostReply() throws Exception {
+        var inFlight = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        reply = step -> {
+            var result = applied(step);
+            if (step.effect() != DeletionPlan.Effect.MEMBERSHIP) return result;
+            inFlight.countDown();
+            try {
+                if (!release.await(3, TimeUnit.SECONDS)) throw new AssertionError("Waiting for cancellation");
+            } catch (InterruptedException failure) { throw new AssertionError(failure); }
+            return new RegistryWriteResult(RegistryWriteResult.Status.UNKNOWN,step.id(),"outcomeUnknown",List.of());
+        };
+        var run = new DomainDeletion(access, events::add);
+        run.refresh().get(); run.selectAll(true);
+        var first=run.start();
+        try {
+            assertTrue(inFlight.await(3,TimeUnit.SECONDS)); run.cancel();
+        } finally { release.countDown(); }
+        first.get(3,TimeUnit.SECONDS);
+        assertEquals(List.of(DomainDeletion.Status.DONE,DomainDeletion.Status.UNKNOWN,DomainDeletion.Status.OPEN,DomainDeletion.Status.OPEN),
+            run.view().rows().stream().map(DomainDeletion.Row::status).toList());
+        run.start().get();
+        assertEquals(2,sent.size());
+        run.refresh().get();
+        assertEquals(2,run.view().rows().stream().filter(row->row.status()==DomainDeletion.Status.DONE).count());
+        assertEquals(2,sent.size());
+        run.selectAll(true); run.start().get();
+        assertEquals(List.of(DeletionPlan.Effect.ALIAS,DeletionPlan.Effect.MEMBERSHIP,DeletionPlan.Effect.DESTROY,DeletionPlan.Effect.DESTROY),sent.stream().map(DeletionPlan.Step::effect).toList());
+        assertTrue(run.view().rows().stream().allMatch(row->row.status()==DomainDeletion.Status.DONE));
     }
 }

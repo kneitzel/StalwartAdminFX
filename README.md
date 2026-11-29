@@ -208,3 +208,17 @@ Zeilen einzeln oder über **Alle auswählen** markieren und **Ausgewählte Schri
 Meldet Stalwart über `objectIsLinked` weitere Blockierer, hält der Durchlauf an. Die Einträge erscheinen am Listenanfang. **Aktuellen Stand lesen** lädt den aktuellen Zustand, danach müssen die gewünschten Schritte erneut ausgewählt und gestartet werden. Bei einem nicht auflösbaren Blockierer bleibt die Domain geschützt. **Durchlauf abbrechen**, Schließen und der Wechsel der Sitzung stoppen weitere Schreibzugriffe. Eine unterwegs verlorene Antwort erscheint als **Ergebnis unklar**. Nach erneutem Öffnen zählt nur der bestätigte Serverzustand. Der Verlauf bleibt innerhalb der laufenden Anwendung nach Profil, Identität und Domain getrennt.
 
 Der Test `ControlledDeletionWireIT` verwendet einen lokalen HTTP-Simulator mit dem unveränderten komprimierten Schema von Stalwart 1.2.1. `STALWART_SCHEMA_121=/pfad/zu/schema_oss.json.gz ./mvnw -Dtest=ControlledDeletionWireIT test` prüft die Bedienung im Fenster, beide gezielten Patches und die Reihenfolge der Löschaufrufe.
+
+### Schreibabnahme auf einer isolierten VM
+
+Für die wiederholbare M2-Abnahme benötigt die private 1.2.1-Community-Fixture HTTPS auf Loopback, die lokale Domain `fx.test`, ihren SMTP-Submission-Port, die Test-CA sowie die privaten Hilfsdateien `api.py` und `profile.json`. Ein Betreiberzugang richtet kurzlebige, im Manifest identifizierte Objekte ein und entfernt sie am Ende. Die Desktop-Anmeldung nutzt einen eigenen eingeschränkten Testschlüssel. Die beiden fremden Konten haben ein effektives Recht, das dieser Schlüssel beim Aktualisieren gewähren darf. Der Testschlüssel ist einem separaten Fixture-Konto zugeordnet.
+
+```sh
+python3 src/test/fixtures/m2.py "$fixture" prepare
+STALWART_FX_FIXTURE="$fixture" STALWART_M2_WRITE=1 ./mvnw \
+  "-Dmaven.repo.local=$repo" -Dtest=ControlledWriteWorkbenchIT test
+python3 src/test/fixtures/m2.py "$fixture" check
+python3 src/test/fixtures/m2.py "$fixture" cleanup
+```
+
+`prepare` erzeugt zwei neue Domains, eine lokale Gruppe, einen externen Aliasinhaber und ein externes Gruppenmitglied. Stalwart erzeugt die DKIM-Selektoren. Die Desktop-Prüfung wechselt die Standarddomain, überprüft deren Löschsperre und löst die zweite Domain in zwei ausdrücklich gestarteten Durchläufen auf. `check` prüft die erhaltenen Primäradressen per authentifiziertem SMTP mit `RCPT TO` und anschließendem `RSET`. `cleanup` verifiziert die Identität der zu entfernenden Testobjekte und stellt bei einem unterbrochenen Lauf die gesicherte Standarddomain wieder her. Die erzeugte private Manifestdatei gehört ausschließlich ins Fixture-Verzeichnis. Für eine weitere Abnahme nach der Bereinigung wieder bei `prepare` beginnen.

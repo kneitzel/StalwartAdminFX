@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit;
 
 /** Explicit integration test against a private, loopback-only Stalwart acceptance fixture. */
 @org.junit.jupiter.api.extension.ExtendWith(FixtureTrust.class)
+@org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "STALWART_FX_FIXTURE", matches = ".+")
 @FxTest
 class ControlledProfileIT {
     @Test

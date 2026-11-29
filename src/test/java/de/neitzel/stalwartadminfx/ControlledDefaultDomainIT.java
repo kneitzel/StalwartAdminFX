@@ -103,8 +103,18 @@ class ControlledDefaultDomainIT {
         }
     }
 
+    /**
+     * Opens the named domain once the grid has installed its current page, then checks this
+     * editor's indicator.
+     *
+     * @param fx JavaFX test thread adapter
+     * @param stage live workbench
+     * @param name exact fixture domain name
+     * @param expected expected default flag
+     * @throws Exception if the remote read or UI transition cannot complete
+     */
     @SuppressWarnings("unchecked")
-    private static void assertDefaultMark(FxFixture fx, Stage stage, String name, boolean expected)
+    static void assertDefaultMark(FxFixture fx, Stage stage, String name, boolean expected)
             throws Exception {
         fx.run(() -> ((Button) stage.getScene().lookup("#openDirectory")).fire());
         fx.await(
@@ -124,7 +134,9 @@ class ControlledDefaultDomainIT {
         fx.await(
                 "domain row",
                 () ->
-                        grid.stateProperty().get().result() != null
+                        grid.stateProperty().get().phase()
+                                        == de.neitzel.grid.GridCoordinator.Phase.READY
+                                && grid.stateProperty().get().result() != null
                                 && grid.stateProperty().get().result().rows().stream()
                                         .anyMatch(row -> name.equals(row.model().label())));
         fx.run(
@@ -140,25 +152,45 @@ class ControlledDefaultDomainIT {
         fx.await(
                 "displayed default marker for " + name,
                 () ->
-                        stage.getScene().lookup("#directoryTitle") instanceof Label label
-                                && name.equals(label.getText())
-                                && stage.getScene().lookup("#directoryDetails")
-                                        instanceof javafx.scene.control.ListView<?> list
-                                && list.getItems().stream()
-                                        .anyMatch(
-                                                item ->
-                                                        item instanceof DirectoryIndex.Detail d
-                                                                && d.label().equals("dir.default")
-                                                                && d.value()
-                                                                        .equals(
-                                                                                expected
-                                                                                        ? "dir.yes"
-                                                                                        : "dir.no")));
+                        stage.getScene().getRoot().lookupAll("#directoryTitle").stream()
+                                .filter(Label.class::isInstance)
+                                .map(Label.class::cast)
+                                .filter(title -> name.equals(title.getText()))
+                                .anyMatch(
+                                        title ->
+                                                title.getParent().lookup("#directoryDetails")
+                                                                instanceof
+                                                                javafx.scene.control.ListView<?>
+                                                                        list
+                                                        && list.getItems().stream()
+                                                                .anyMatch(
+                                                                        item ->
+                                                                                item
+                                                                                                instanceof
+                                                                                                DirectoryIndex
+                                                                                                                .Detail
+                                                                                                        d
+                                                                                        && d.label()
+                                                                                                .equals(
+                                                                                                        "dir.default")
+                                                                                        && d.value()
+                                                                                                .equals(
+                                                                                                        expected
+                                                                                                                ? "dir.yes"
+                                                                                                                : "dir.no"))));
     }
 
+    /**
+     * Selects, confirms and verifies one standard-domain change in the settings editor.
+     *
+     * @param fx JavaFX test thread adapter
+     * @param stage live workbench
+     * @param id target registry ID
+     * @param expectedName exact DNS name expected from the subsequent read
+     * @throws Exception if the server outcome cannot be verified
+     */
     @SuppressWarnings("unchecked")
-    private static void change(FxFixture fx, Stage stage, String id, String expectedName)
-            throws Exception {
+    static void change(FxFixture fx, Stage stage, String id, String expectedName) throws Exception {
         fx.run(
                 () -> {
                     var targets =
