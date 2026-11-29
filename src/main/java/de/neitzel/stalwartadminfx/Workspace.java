@@ -107,6 +107,8 @@ final class Workspace {
         selectTheme(stored != null && "dark".equals(stored.theme()) ? "dark" : "light");
         DockingOptions options = new DockingOptions();
         options.setResourceBundle(messages);
+        options.setFloatingWindowCustomizer(configuration ->
+                configuration.setMenuBarFactory(window -> menus()));
         options.setFallbackTarget(DockTarget.area("editors"));
         options.setBeforeShutdown(request -> preserveInvalidLayout
                 ? CompletableFuture.completedFuture(ShutdownDecision.PROCEED)
@@ -166,7 +168,7 @@ final class Workspace {
     private MenuBar menus() {
         Menu workspace = menu("workspace");
         workspace.getItems().addAll(item("save.layout", "Shortcut+Shift+S", () -> saveLayout(docking.snapshot())),
-                item("reset.layout", null, () -> report(docking.resetLayout())),
+                item("reset.layout", null, this::resetLayout),
                 item("quit", "Shortcut+Q", docking::requestMainWindowClose));
         Menu windows = menu("windows");
         for (int index = 0; index < PANELS.size(); index++) {
@@ -179,6 +181,13 @@ final class Workspace {
                 item("german", null, () -> language.setLocale(Locale.GERMAN)),
                 item("english", null, () -> language.setLocale(Locale.ENGLISH)));
         return new MenuBar(workspace, windows, appearance);
+    }
+
+    /** Restores the open panels to their defaults and accepts that layout for the next save. */
+    private void resetLayout() {
+        ActionResult result = docking.resetLayout();
+        if (result instanceof ActionResult.Rejected) report(result);
+        else preserveInvalidLayout = false;
     }
 
     /**

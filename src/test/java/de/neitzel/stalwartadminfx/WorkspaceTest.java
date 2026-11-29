@@ -13,6 +13,7 @@ import javafx.scene.control.MenuBar;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.TextArea;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.input.KeyCombination;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.stage.Window;
@@ -164,6 +165,42 @@ class WorkspaceTest {
             var button = dialog.getButtonTypes().stream().filter(type -> type.getButtonData() == answer).findFirst().orElseThrow();
             ((Button) dialog.lookupButton(button)).fire();
         });
+    }
+
+    @Test
+    void explicitResetAllowsShutdownToReplaceUnreadableLayout(FxFixture fx, @TempDir Path dir) throws Exception {
+        Path layout = dir.resolve("layout.json");
+        Files.writeString(layout, "invalid");
+        var fallback = open(fx, dir);
+        close(fx, fallback);
+        assertEquals("invalid", Files.readString(layout));
+
+        var reset = open(fx, dir);
+        fx.run(() -> command(reset, "reset.layout").fire());
+        close(fx, reset);
+        assertNotNull(new WorkspaceFiles(dir).saved());
+    }
+
+    @Test
+    void floatingEditorProvidesWorkspaceCommandsAndShortcuts(FxFixture fx, @TempDir Path dir) throws Exception {
+        var window = open(fx, dir);
+        var manager = window.app.docking();
+        fx.run(() -> {
+            manager.move(NOTE, DockTarget.floating());
+            var scene = manager.findDockable(NOTE).orElseThrow().getContent().getScene();
+            assertNotSame(window.stage.getScene(), scene);
+            scene.getRoot().applyCss();
+            scene.getRoot().layout();
+            var shortcut = scene.getAccelerators().get(KeyCombination.keyCombination("Shortcut+3"));
+            assertNotNull(shortcut);
+            shortcut.run();
+            assertEquals(new DockableId("queue-note"), manager.activeDockable().getId());
+            var floating = new Session((Stage) scene.getWindow(), window.app);
+            command(floating, "german").fire();
+            assertEquals("Layout zurücksetzen", command(window, "reset.layout").getText());
+            assertEquals("Layout zurücksetzen", command(floating, "reset.layout").getText());
+        });
+        close(fx, window);
     }
 
     @Test
