@@ -22,6 +22,15 @@ class MailWireTest {
     @Test
     void lostSmtpFinalReplyCannotBeRetriedOrReportedAsRejection(@TempDir Path dir)
             throws Exception {
+        verifySmtpPeer(dir, true);
+    }
+
+    @Test
+    void smtpWithoutAuthenticationCannotProduceASenderLogin(@TempDir Path dir) throws Exception {
+        verifySmtpPeer(dir, false);
+    }
+
+    private static void verifySmtpPeer(Path dir, boolean auth) throws Exception {
         var tls = LoopbackTls.create(dir);
         var previous = SSLContext.getDefault();
         try (var server =
@@ -48,6 +57,10 @@ class MailWireTest {
                                                     StandardCharsets.US_ASCII);
                                     out.println("220 fixture ESMTP");
                                     assertTrue(in.readLine().startsWith("EHLO "));
+                                    if (!auth) {
+                                        out.println("250 fixture");
+                                        return in.readLine();
+                                    }
                                     out.print("250-fixture\r\n250 AUTH PLAIN\r\n");
                                     out.flush();
                                     assertTrue(in.readLine().startsWith("AUTH PLAIN"));
@@ -102,6 +115,12 @@ class MailWireTest {
                             .toCompletableFuture()
                             .get(90, TimeUnit.SECONDS);
             assertEquals(CheckRun.Status.NO_MEASUREMENT, run.status());
+            if (!auth) {
+                assertEquals("sender-unavailable", run.steps().getLast().evidence());
+                assertEquals(1, run.steps().size());
+                assertEquals("QUIT", peer.get(1, TimeUnit.SECONDS));
+                return;
+            }
             assertEquals(
                     "send-unknown " + peer.get(1, TimeUnit.SECONDS),
                     run.steps().getLast().evidence());

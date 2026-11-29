@@ -11,6 +11,7 @@ import jakarta.mail.internet.*;
 
 import org.eclipse.angus.mail.smtp.SMTPAddressFailedException;
 import org.eclipse.angus.mail.smtp.SMTPSendFailedException;
+import org.eclipse.angus.mail.smtp.SMTPTransport;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -36,7 +37,7 @@ final class DeliveryExchange implements MailChecks.Exchange {
     private List<ProbeEmail> verified = List.of();
     private String drafts, inboxId;
     private Session smtpSession;
-    private Transport smtp;
+    private SMTPTransport smtp;
     private Inbox inbox, bounces;
 
     /**
@@ -106,8 +107,11 @@ final class DeliveryExchange implements MailChecks.Exchange {
         var endpoint = target.sender();
         if (endpoint.method().smtp()) {
             smtpSession = MailTransports.session(endpoint, deadline);
-            smtp = smtpSession.getTransport("smtp");
+            smtp = (SMTPTransport) smtpSession.getTransport("smtp");
             smtp.connect(endpoint.host(), endpoint.port(), endpoint.login(), password(endpoint));
+            // Angus permits an anonymous connection when the server does not advertise AUTH.
+            if (!smtp.supportsExtension("AUTH") && !smtp.supportsExtension("AUTH=LOGIN"))
+                throw new AuthenticationFailedException("SMTP authentication unavailable");
         } else {
             sender = openJmap(endpoint, deadline);
             submissions = new SubmissionAccount(sender);
