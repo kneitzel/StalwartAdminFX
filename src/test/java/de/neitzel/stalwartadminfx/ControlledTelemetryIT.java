@@ -19,6 +19,7 @@ import java.util.*;
 
 /** Explicit UI integration against a controlled Stalwart 1.2.1 Community file tracer. */
 @org.junit.jupiter.api.extension.ExtendWith(FixtureTrust.class)
+@org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "STALWART_FX_FIXTURE", matches = ".+")
 @FxTest
 class ControlledTelemetryIT {
     @Test
@@ -77,6 +78,33 @@ class ControlledTelemetryIT {
             fx.await(
                     "community classification",
                     () -> TelemetryWorkspaceTest.status(panel).contains("requires Enterprise"));
+            String queueId = JsonParser.parseString(Files.readString(fixture.resolve("queue-m3-ref.json")))
+                    .getAsJsonObject().get("id").getAsString();
+            fx.run(() -> ((Button) stage.getScene().lookup("#openQueue")).fire());
+            fx.await("held queue object", () -> {
+                var table = (TableView<?>) stage.getScene().lookup("#queueMessages");
+                return table != null && table.getItems().stream().anyMatch(record ->
+                        record instanceof de.neitzel.net.jmap.stalwart.management.QueuedMessage message
+                                && queueId.equals(message.id()));
+            });
+            fx.run(() -> {
+                var table = (TableView<?>) stage.getScene().lookup("#queueMessages");
+                for (int row = 0; row < table.getItems().size(); row++) {
+                    var message = (de.neitzel.net.jmap.stalwart.management.QueuedMessage) table.getItems().get(row);
+                    if (queueId.equals(message.id())) {
+                        table.getSelectionModel().select(row);
+                        ((Button) stage.getScene().lookup("#queueOpen")).fire();
+                        break;
+                    }
+                }
+            });
+            fx.await("message editor has read the original queue object",
+                    () -> stage.getScene().lookup("#queueEvents") instanceof Button button && !button.isDisabled());
+            fx.run(() -> ((Button) stage.getScene().lookup("#queueEvents")).fire());
+            fx.await("this Community log entry belongs to the selected queue ID", () ->
+                    ((TableView<?>) panel.lookup("#telemetryRows")).getItems().stream().anyMatch(item ->
+                            item instanceof TelemetryRows.Row row && row.measured() != null
+                                    && row.observed() != null && queueId.equals(row.queue())));
         } finally {
             fx.run(stage::hide);
         }
