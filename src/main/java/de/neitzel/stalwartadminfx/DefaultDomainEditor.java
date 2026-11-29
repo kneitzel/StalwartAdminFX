@@ -94,7 +94,8 @@ final class DefaultDomainEditor {
         bind();
     }
 
-    /** @return dockable that owns the editor and its subscriptions */
+    /** Exposes the persistent workspace tab.
+     * @return dockable that owns the editor and its subscriptions */
     Dockable dockable() {
         return dock;
     }

@@ -33,7 +33,7 @@ final class DefaultDomainBackend implements DefaultDomainChange.Backend {
                         .domains();
     }
 
-    /** @return whether settings can be patched under the current credentials and schema */
+    /** {@inheritDoc} */
     @Override
     public boolean allowed() {
         return open.getAsBoolean()
@@ -45,7 +45,7 @@ final class DefaultDomainBackend implements DefaultDomainChange.Backend {
                 && owner.allows("sysDomainQuery");
     }
 
-    /** @return current default domain ID read from the settings singleton */
+    /** {@inheritDoc} */
     @Override
     public String current() {
         var settings =

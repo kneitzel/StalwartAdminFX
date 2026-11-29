@@ -35,10 +35,12 @@ final class DefaultDomainChange {
 
     /** Session-bound read/write capability used once for each confirmed action. */
     interface Backend {
-        /** @return whether the editor, session and qualified write capability remain active */
+        /** Checks local and remote write prerequisites.
+         * @return whether the editor, session and qualified write capability remain active */
         boolean allowed();
 
-        /** @return most recent SystemSettings.defaultDomainId, possibly null */
+        /** Reads the current settings singleton.
+         * @return most recent SystemSettings.defaultDomainId, possibly null */
         String current();
 
         /**
