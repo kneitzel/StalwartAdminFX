@@ -220,6 +220,46 @@ class WorkspaceTest {
     }
 
     @Test
+    void profileSelectionScopesManualRunHistoryAndRetention(FxFixture fx, @TempDir Path dir) throws Exception {
+        Files.createDirectory(dir.resolve("archive"));
+        Files.writeString(dir.resolve("check-profiles.json"), """
+                [{"id":"565a23c2-65a5-4f0b-92fb-ea121209bae1","name":"Archive","target":"archive","directory":"archive"}]
+                """);
+        var first = open(fx, dir);
+        var panel = fx.call(() -> first.app.docking().findDockable(new DockableId("operations")).orElseThrow().getContent());
+        fx.await("profiles loaded", () -> panel.lookup("#check-profile") instanceof javafx.scene.control.ComboBox<?> box
+                && box.getItems().size() == 2);
+        var profiles = fx.call(() -> (javafx.scene.control.ComboBox<?>) panel.lookup("#check-profile"));
+        var days = fx.call(() -> (javafx.scene.control.Spinner<?>) panel.lookup("#check-retention"));
+        var start = fx.call(() -> (Button) panel.lookup("#start-check"));
+        var details = fx.call(() -> (javafx.scene.control.Label) panel.lookup("#check-details"));
+        fx.run(() -> profiles.getSelectionModel().select(1));
+        fx.await("archive ready", () -> !start.isDisabled());
+        fx.run(start::fire);
+        fx.await("archive finished", () -> details.getText().contains("565a23c2-65a5-4f0b-92fb-ea121209bae1"));
+        fx.run(days::increment);
+        fx.run(() -> profiles.getSelectionModel().select(0));
+        fx.await("workspace filtered", () -> !start.isDisabled() && days.getValue().equals(30)
+                && details.getText().equals("No check runs yet."));
+        fx.run(() -> profiles.getSelectionModel().select(1));
+        fx.await("archive retained", () -> !start.isDisabled() && days.getValue().equals(31)
+                && details.getText().contains("Last success: Write and read back"));
+        Path journal = dir.resolve("checks/history.json");
+        Path saved = dir.resolve("checks/before.json");
+        Files.move(journal, saved);
+        Files.createDirectory(journal);
+        try {
+            fx.run(days::increment);
+            fx.await("failed setting rolled back", () -> days.getValue().equals(31)
+                    && panel.lookup("#check-error").isVisible());
+        } finally {
+            Files.delete(journal);
+            Files.move(saved, journal);
+        }
+        close(fx, first);
+    }
+
+    @Test
     void restoresPreferencesAndFitsRemovedDisplayBounds(FxFixture fx, @TempDir Path dir) throws Exception {
         var first = open(fx, dir);
         fx.run(() -> {

@@ -105,4 +105,38 @@ class CheckEngineTest {
             assertTrue(engine.history().isEmpty());
         }
     }
+
+    @Test
+    void retriesFailedTerminalWriteWithoutRepeatingTheProbe(@TempDir Path dir) throws Exception {
+        var entered = new CountDownLatch(1);
+        var finish = new CountDownLatch(1);
+        var attempts = new java.util.concurrent.atomic.AtomicInteger();
+        try (var engine = new CheckEngine(dir, Clock.systemUTC())) {
+            var step = new Step("measure", Point.DESKTOP, deadline -> {
+                attempts.incrementAndGet();
+                entered.countDown();
+                finish.await(5, TimeUnit.SECONDS);
+                return Finding.SUCCESS;
+            });
+            var handle = engine.start(new CheckPlan(UUID.randomUUID(), "store", Duration.ofSeconds(15), List.of(step)), Source.MANUAL);
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
+            Path file = dir.resolve("history.json");
+            Path backup = dir.resolve("before.json");
+            Files.move(file, backup);
+            Files.createDirectory(file);
+            finish.countDown();
+            assertThrows(java.util.concurrent.ExecutionException.class,
+                    () -> handle.completion().toCompletableFuture().get(5, TimeUnit.SECONDS));
+            assertThrows(java.io.IOException.class, engine::close);
+            Files.delete(file);
+            Files.move(backup, file);
+            assertEquals(SUCCESS, engine.history().getFirst().status());
+        }
+        try (var reopened = new CheckEngine(dir, Clock.systemUTC())) {
+            var run = reopened.history().getFirst();
+            assertEquals(SUCCESS, run.status());
+            assertEquals("measure", run.lastSuccess().orElseThrow().name());
+            assertEquals(1, attempts.get());
+        }
+    }
 }

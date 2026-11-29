@@ -9,6 +9,8 @@ import javafx.application.Platform;
 import javafx.beans.value.ChangeListener;
 import javafx.geometry.Insets;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
+import javafx.util.StringConverter;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
@@ -25,6 +27,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.concurrent.CompletionStage;
 
 /** Presents manual runs, profile retention and per-phase evidence for the selected run. */
@@ -32,6 +35,11 @@ final class OperationsView extends VBox implements AutoCloseable {
     private final CheckSession checks;
     private final Localizer language;
     private final Messages messages;
+    private final ComboBox<CheckSession.Profile> profiles = new ComboBox<>();
+    private UUID profileId = CheckSession.LOCAL;
+    private long revision;
+    private boolean updating;
+    private int confirmedDays = 30;
     private final ListView<CheckRun> runs = new ListView<>();
     private final Label details = new Label();
     private final Label error = new Label();
@@ -40,31 +48,45 @@ final class OperationsView extends VBox implements AutoCloseable {
     private final Spinner<Integer> retention = new Spinner<>(1, 3650, 30);
     private final Timeline polling = new Timeline(new KeyFrame(Duration.seconds(1), event -> refresh()));
     private final ChangeListener<Locale> localeListener = (observable, before, after) -> {
+        profiles.setConverter(profileNames());
         runs.refresh();
         showDetails();
     };
     private boolean reading;
     private boolean closed;
-    private boolean initialized;
-    private java.util.UUID preferredRun;
+    private UUID preferredRun;
 
-    /** Builds a new tool view backed by the workspace-owned check session. */
+    /**
+     * Builds a tool view backed by the workspace-owned check session.
+     * @param checks session shared by reopened dockables
+     * @param language active language for dates and labels
+     * @param messages localized workspace messages
+     */
     OperationsView(CheckSession checks, Localizer language, Messages messages) {
         this.checks = checks;
         this.language = language;
         this.messages = messages;
         setPadding(new Insets(6));
         setSpacing(4);
+        profiles.setId("check-profile");
+        profiles.setConverter(profileNames());
+        profiles.accessibleTextProperty().bind(messages.observable("check.profile"));
+        profiles.valueProperty().addListener((obs, old, selected) -> {
+            if (updating || selected == null) return;
+            switchProfile(selected.id());
+        });
+        retention.setId("check-retention");
+        error.setId("check-error");
         start.setId("start-check");
         start.textProperty().bind(messages.observable("check.start"));
         start.setDisable(true);
         start.setOnAction(event -> {
             start.setDisable(true);
-            checks.start().whenComplete((handle, failure) -> Platform.runLater(() -> {
+            UUID requested = profileId;
+            checks.start(requested).whenComplete((handle, failure) -> Platform.runLater(() -> {
                 if (closed) return;
-                start.setDisable(false);
-                if (failure != null) { showFailure(); return; }
-                preferredRun = handle.id();
+                if (failure != null) { showFailure(); refresh(); return; }
+                if (requested.equals(profileId)) preferredRun = handle.id();
                 report(handle.completion());
                 refresh();
             }));
@@ -80,7 +102,19 @@ final class OperationsView extends VBox implements AutoCloseable {
         retention.setPrefWidth(92);
         retention.setDisable(true);
         retention.valueProperty().addListener((obs, old, days) -> {
-            if (initialized) report(checks.retain(days));
+            if (updating) return;
+            UUID requested = profileId;
+            revision++;
+            retention.setDisable(true);
+            checks.retain(requested, days).whenComplete((ignored, failure) -> Platform.runLater(() -> {
+                if (closed || !profileId.equals(requested)) return;
+                if (failure != null) {
+                    setDays(confirmedDays);
+                    showFailure();
+                }
+                revision++;
+                refresh();
+            }));
         });
         runs.setCellFactory(list -> new ListCell<>() {
             @Override protected void updateItem(CheckRun run, boolean empty) {
@@ -98,7 +132,7 @@ final class OperationsView extends VBox implements AutoCloseable {
         setVgrow(body, Priority.ALWAYS);
         error.setManaged(false);
         error.setVisible(false);
-        getChildren().addAll(new HBox(8, start, cancel, keep, retention), error, body);
+        getChildren().addAll(new HBox(8, profiles, start, cancel, keep, retention), error, body);
         language.localeProperty().addListener(localeListener);
         polling.setCycleCount(Timeline.INDEFINITE);
         polling.play();
@@ -106,7 +140,52 @@ final class OperationsView extends VBox implements AutoCloseable {
         showDetails();
     }
 
-    /** Publishes a command's outcome on the FX thread while the view still exists. */
+    /**
+     * Renders configured names and supplies a distinct label for each historical owner.
+     * @return display converter for the non-editable profile selector
+     */
+    private StringConverter<CheckSession.Profile> profileNames() {
+        return new StringConverter<>() {
+            @Override public String toString(CheckSession.Profile profile) {
+                if (profile == null) return "";
+                if (profile.name() != null) return profile.name();
+                return profile.directory() != null ? alias(profile.target()) : alias(profile.target()) + " · " + profile.id();
+            }
+            @Override public CheckSession.Profile fromString(String value) {
+                throw new UnsupportedOperationException("Profiles are selected from the list");
+            }
+        };
+    }
+
+    /**
+     * Clears the former profile immediately and requests the new owner's saved state.
+     * @param selected stable identity selected by the operator
+     */
+    private void switchProfile(UUID selected) {
+        profileId = selected;
+        revision++;
+        preferredRun = null;
+        retention.setDisable(true);
+        start.setDisable(true);
+        runs.getItems().clear();
+        showDetails();
+        refresh();
+    }
+
+    /**
+     * Applies a committed or restored setting without issuing another retention command.
+     * @param value confirmed days to display
+     */
+    private void setDays(int value) {
+        updating = true;
+        try { retention.getValueFactory().setValue(value); }
+        finally { updating = false; }
+    }
+
+    /**
+     * Publishes a command's outcome on the FX thread while the view still exists.
+     * @param command operation to observe without blocking
+     */
     private void report(CompletionStage<?> command) {
         command.whenComplete((ignored, failure) -> Platform.runLater(() -> {
             if (closed) return;
@@ -126,16 +205,25 @@ final class OperationsView extends VBox implements AutoCloseable {
     private void refresh() {
         if (closed || reading) return;
         reading = true;
-        checks.read().whenComplete((state, failure) -> Platform.runLater(() -> {
+        long requested = revision;
+        checks.read(profileId).whenComplete((state, failure) -> Platform.runLater(() -> {
             reading = false;
             if (closed) return;
+            if (requested != revision) { refresh(); return; }
             if (failure != null) { showFailure(); return; }
-            if (!initialized) {
-                retention.getValueFactory().setValue(state.days());
-                start.setDisable(false);
-                retention.setDisable(false);
-                initialized = true;
+            var choice = state.profiles().stream().filter(profile -> profile.id().equals(profileId)).findFirst();
+            if (!profiles.getItems().equals(state.profiles())) {
+                updating = true;
+                try {
+                    profiles.getItems().setAll(state.profiles());
+                    profiles.setValue(choice.orElse(state.profiles().getFirst()));
+                } finally { updating = false; }
             }
+            if (choice.isEmpty()) { switchProfile(profiles.getValue().id()); return; }
+            start.setDisable(choice.get().directory() == null);
+            confirmedDays = state.days();
+            setDays(confirmedDays);
+            retention.setDisable(false);
             if (preferredRun == null && runs.getItems().equals(state.runs())) return;
             var previous = runs.getSelectionModel().getSelectedItem();
             runs.getItems().setAll(state.runs());
@@ -148,19 +236,31 @@ final class OperationsView extends VBox implements AutoCloseable {
         }));
     }
 
-    /** Formats a recorded time using the active display language and the desktop's time zone. */
+    /**
+     * Formats a recorded time using the active display language and the desktop's time zone.
+     * @param millis UTC epoch milliseconds
+     * @return localized date and time
+     */
     private String time(long millis) {
         return DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withLocale(language.getLocale())
                 .withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(millis));
     }
 
-    /** Resolves a known alias while keeping additional configured target or step identifiers readable. */
+    /**
+     * Resolves a known alias for a target or step.
+     * @param value public configuration identifier
+     * @return translated label or the original alias
+     */
     private String alias(String value) {
         String key = "check.alias." + value;
         return messages.defines(key) ? messages.text(key) : value;
     }
 
-    /** Localizes the stage or run status. */
+    /**
+     * Localizes the stage or run status.
+     * @param value recorded state
+     * @return translated status label
+     */
     private String status(CheckRun.Status value) { return messages.text("check.status." + value.name()); }
 
     /** Describes the selected run and its observed phases, including the latest successful measurement. */

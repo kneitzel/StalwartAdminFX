@@ -28,11 +28,28 @@ Die Anwendung legt ihr Arbeitsverzeichnis unter macOS in `~/Library/Application 
 
 ## Prüfläufe und Verlauf
 
-Unter **Fenster → Betrieb** prüft **Lokale Prüfung starten** vom Messpunkt Desktop aus, ob der Arbeitsplatz lesbar ist und ob sich eine temporäre Textdatei schreiben und zurücklesen lässt. Die Datei wird anschließend entfernt. Diese Prüfung hat eine gemeinsame Frist von zehn Sekunden für beide Schritte. Für eine Server- oder Zustellprüfung ist ein entsprechender Prüfplan mit seinen Messpunkten erforderlich.
+Unter **Fenster → Betrieb** prüft **Lokale Prüfung starten** vom Messpunkt Desktop aus, ob das Verzeichnis des ausgewählten Prüfprofils lesbar ist und ob sich eine temporäre Textdatei schreiben und zurücklesen lässt. Die Datei wird anschließend entfernt. Diese Prüfung hat eine gemeinsame Frist von zehn Sekunden für beide Schritte. Für eine Server- oder Zustellprüfung ist ein entsprechender Prüfplan mit seinen Messpunkten erforderlich.
 
-Wählen Sie einen Lauf im Verlauf aus. Die Detailansicht zeigt Lauf-ID, Profil-ID, Auslöser, Frist, letzte erfolgreiche Stufe und deren Messpunkt. Bei jeder begonnenen Stufe stehen Beginn, Befund und gemessene Dauer. Mit **Lauf abbrechen** stoppen Sie die gewählte laufende Prüfung. Ein fehlender Messwert, eine abgelaufene Frist und ein vom Benutzer abgebrochener Lauf haben eigene Zustände.
+Die Profilauswahl filtert den Verlauf und bestimmt das Ziel für die nächste manuelle Ausführung. Wählen Sie einen Lauf im Verlauf aus. Die Detailansicht zeigt Lauf-ID, Profil-ID, Auslöser, Frist, letzte erfolgreiche Stufe und deren Messpunkt. Bei jeder begonnenen Stufe stehen Beginn, Befund und gemessene Dauer. Mit **Lauf abbrechen** stoppen Sie die gewählte laufende Prüfung. Ein fehlender Messwert, eine abgelaufene Frist und ein vom Benutzer abgebrochener Lauf haben eigene Zustände.
 
-**Aufbewahrung (Tage)** legt für das lokale Prüfprofil 1 bis 3650 Tage fest. Der Standard beträgt 30 Tage. Eine kürzere Aufbewahrung entfernt abgelaufene abgeschlossene Läufe dieses Profils sofort. Die Datei `checks/history.json` im Arbeitsplatz enthält technische Ziel- und Stufenbezeichner, IDs, Zeitpunkte, Messpunkte und Zustände. Probeninhalte, Zugangsdaten und Ausnahmetexte werden nicht aufgenommen. Beim Öffnen markiert die Anwendung nach einem Prozessabbruch unvollständig gespeicherte Läufe als unterbrochen. Der letzte belegte Zeitpunkt dient dann als Ende. Eine zweite Instanz kann denselben Verlauf erst öffnen, nachdem die erste ihn freigegeben hat.
+**Aufbewahrung (Tage)** legt für das ausgewählte Prüfprofil 1 bis 3650 Tage fest. Der Standard beträgt 30 Tage. Eine kürzere Aufbewahrung entfernt abgelaufene abgeschlossene Läufe dieses Profils sofort. Die Datei `checks/history.json` im Arbeitsplatz enthält technische Ziel- und Stufenbezeichner, IDs, Zeitpunkte, Messpunkte und Zustände. Probeninhalte, Zugangsdaten und Ausnahmetexte werden nicht aufgenommen. Beim Öffnen markiert die Anwendung nach einem Prozessabbruch unvollständig gespeicherte Läufe als unterbrochen. Der letzte belegte Zeitpunkt dient dann als Ende. Bei einem vorübergehenden Schreibfehler hält der laufende Prozess das letzte Prüfergebnis im Speicher. Sobald das Journal wieder beschreibbar ist, speichert der nächste Abruf, Start oder Schließversuch das Ergebnis ohne erneute Probe. Eine zweite Instanz kann denselben Verlauf erst öffnen, nachdem die erste ihn freigegeben hat.
+
+### Weitere lokale Prüfprofile
+
+Ohne Konfiguration steht das Profil **Arbeitsplatz** bereit. Weitere Verzeichnisse lassen sich über `check-profiles.json` im Arbeitsplatz konfigurieren. Die Anwendung liest die Konfiguration beim ersten Zugriff auf den Prüfverlauf ein. Änderungen gelten ab dem nächsten Programmstart. Das folgende Beispiel prüft ein bestehendes Verzeichnis relativ zum Arbeitsplatz. Absolute Pfade sind ebenfalls möglich.
+
+```json
+[
+  {
+    "id": "565a23c2-65a5-4f0b-92fb-ea121209bae1",
+    "name": "Archiv",
+    "target": "archiv",
+    "directory": "archiv"
+  }
+]
+```
+
+Jedes Profil benötigt eine eigene dauerhafte UUID und einen aussagekräftigen Namen. Der öffentliche Zielbezeichner beginnt mit einem Kleinbuchstaben und besteht aus bis zu 64 Kleinbuchstaben, Ziffern oder Bindestrichen. Die Prüfung erzeugt eine temporäre Datei im Zielverzeichnis. Entfernte Profile bleiben mit Zielbezeichner und UUID im Verlauf wählbar, solange noch Befunde vorliegen. Eine erneute Ausführung setzt einen konfigurierten Prüfplan voraus.
 
 ### Prüfpläne erweitern
 

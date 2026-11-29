@@ -24,19 +24,45 @@ public final class CheckEngine implements AutoCloseable {
      * @param id unique run identifier
      * @param completion terminal checkpoint or an exceptional journal failure
      */
-    public record Handle(UUID id, CompletionStage<CheckRun> completion) { }
+    public record Handle(UUID id, CompletionStage<CheckRun> completion) {
+        /**
+         * Associates a run identifier with its completion notification.
+         * @param id unique run identifier
+         * @param completion terminal checkpoint or an exceptional journal failure
+         * @throws NullPointerException if either argument is null
+         */
+        public Handle {
+            Objects.requireNonNull(id);
+            Objects.requireNonNull(completion);
+        }
 
+        /**
+         * Identifies the execution controlled by this handle.
+         * @return unique run identifier
+         */
+        public UUID id() { return id; }
+
+        /**
+         * Observes completion after resource cleanup and journal publication.
+         * @return terminal checkpoint or an exceptional journal failure
+         */
+        public CompletionStage<CheckRun> completion() { return completion; }
+    }
+
+    private final Map<UUID, CheckRun> pending = new HashMap<>();
     private final Clock clock;
     private final CheckHistory journal;
     private final Map<UUID, Execution> active = new HashMap<>();
     private final ScheduledThreadPoolExecutor timer = new ScheduledThreadPoolExecutor(1, Thread.ofPlatform().daemon().factory());
     private boolean closed;
+    private boolean closing;
 
     /**
      * Opens the exclusively owned history from a non-UI thread.
      * @param directory local journal directory for this workspace
      * @param clock source of UTC timestamps for recorded findings
      * @throws IOException if the journal is unreadable or already in use
+     * @throws NullPointerException if the directory or clock is null
      */
     public CheckEngine(Path directory, Clock clock) throws IOException {
         this.clock = Objects.requireNonNull(clock);
@@ -54,11 +80,14 @@ public final class CheckEngine implements AutoCloseable {
      * @param plan configured steps and bounded deadline
      * @param source origin of the request
      * @return correlation ID and eventual terminal result
-     * @throws IOException if the initial checkpoint cannot be saved
+     * @throws IOException if pending or initial checkpoints cannot be saved
+     * @throws NullPointerException if plan or source is null
+     * @throws ArithmeticException if the absolute deadline overflows epoch milliseconds
      * @throws IllegalStateException after shutdown
      */
     public synchronized Handle start(CheckPlan plan, CheckPlan.Source source) throws IOException {
         ensureOpen();
+        flushPending();
         long now = clock.millis();
         var run = new CheckRun(UUID.randomUUID(), plan.profile(), plan.target(), Objects.requireNonNull(source),
                 now, Math.addExact(now, plan.timeout().toMillis()), null, Status.RUNNING, List.of());
@@ -75,10 +104,12 @@ public final class CheckEngine implements AutoCloseable {
     /**
      * Reads all retained checkpoints with the most recent starts first.
      * @return immutable history across profiles, including runs in progress
-     * @throws IOException if expired results cannot be removed
+     * @throws IOException if terminal checkpoints or an expiry cannot be saved
+     * @throws IllegalStateException while closing or after shutdown
      */
     public synchronized List<CheckRun> history() throws IOException {
         ensureOpen();
+        flushPending();
         journal.prune(clock.millis(), null, 0);
         return journal.runs();
     }
@@ -87,6 +118,7 @@ public final class CheckEngine implements AutoCloseable {
      * Reads the current retention setting.
      * @param profile opaque profile ID
      * @return whole days of completed history to retain
+     * @throws NullPointerException if the profile ID is null
      */
     public synchronized int retentionDays(UUID profile) { return journal.retention(Objects.requireNonNull(profile)); }
 
@@ -95,16 +127,33 @@ public final class CheckEngine implements AutoCloseable {
      * @param profile opaque profile ID
      * @param days retention of 1 to 3650 days
      * @throws IOException if saving the policy or pruning fails
+     * @throws NullPointerException if the profile ID is null
+     * @throws IllegalArgumentException if the day count is outside the supported range
+     * @throws IllegalStateException while closing or after shutdown
      */
     public synchronized void setRetentionDays(UUID profile, int days) throws IOException {
         ensureOpen();
         if (days < 1 || days > 3650) throw new IllegalArgumentException("Retention must be 1 to 3650 days");
+        flushPending();
         journal.prune(clock.millis(), Objects.requireNonNull(profile), days);
+    }
+
+    /**
+     * Retries terminal checkpoints reconstructed by a worker after a journal failure.
+     * Callers hold the engine monitor so another history read cannot see a stale active phase.
+     * @throws IOException if the journal still cannot be replaced
+     */
+    private void flushPending() throws IOException {
+        var entries = pending.values().iterator();
+        while (entries.hasNext()) {
+            journal.save(entries.next());
+            entries.remove();
+        }
     }
 
     /** Guards disk operations after the exclusive journal lock has been released. */
     private void ensureOpen() {
-        if (closed) throw new IllegalStateException("Engine closed");
+        if (closed || closing) throw new IllegalStateException("Engine closing or closed");
     }
 
     /**
@@ -117,6 +166,7 @@ public final class CheckEngine implements AutoCloseable {
         return execution != null && execution.stop(Status.CANCELED);
     }
 
+    /** Coordinates one worker, including its deadline and terminal publication. */
     private final class Execution implements Runnable {
         private CheckRun run;
         private final CheckPlan plan;
@@ -126,7 +176,11 @@ public final class CheckEngine implements AutoCloseable {
         private Status stopped;
         private boolean measuring;
 
-        /** Called with the engine monitor held. Only probe work is interrupted, never a journal write. */
+        /**
+         * Called with the engine monitor held. Only probe work is interrupted, never a journal write.
+         * @param reason administrative stop or deadline outcome
+         * @return whether this request stopped the run
+         */
         private boolean stop(Status reason) {
             if (stopped != null || run.ended() != null) return false;
             stopped = reason;
@@ -134,13 +188,21 @@ public final class CheckEngine implements AutoCloseable {
             return true;
         }
 
-        /** Resolves cancellation and an elapsed deadline even if the timer has not yet received CPU time. */
+        /**
+         * Resolves cancellation and an elapsed deadline even if the timer has not yet received CPU time.
+         * @param measured result obtained by the worker
+         * @return authoritative status at the observation time
+         */
         private Status outcome(Status measured) {
             if (stopped != null) return stopped;
             return clock.millis() >= run.deadline() ? Status.TIMED_OUT : measured;
         }
 
-        /** Prepares a worker for one durably recorded run. */
+        /**
+         * Prepares a worker for one durably recorded run.
+         * @param run initial checkpoint
+         * @param plan operations to execute
+         */
         Execution(CheckRun run, CheckPlan plan) {
             this.run = run;
             this.plan = plan;
@@ -187,6 +249,10 @@ public final class CheckEngine implements AutoCloseable {
                 problem = failure;
             } finally {
                 synchronized (CheckEngine.this) {
+                    if (problem != null) {
+                        if (run.ended() == null) run = run.record(Status.NO_MEASUREMENT, clock.millis(), true);
+                        pending.put(run.id(), run);
+                    }
                     timeout.cancel(false);
                     active.remove(run.id());
                 }
@@ -198,14 +264,14 @@ public final class CheckEngine implements AutoCloseable {
 
     /**
      * Stops accepting runs, waits for active workers and releases the history lock.
-     * @throws IOException if the journal cannot be closed
+     * @throws IOException if a pending checkpoint cannot be saved or the lock cannot be released; callers may retry
      */
     @Override public void close() throws IOException {
         List<Thread> workers;
         synchronized (this) {
-            closed = true;
+            if (closed) return;
+            closing = true;
             active.values().forEach(execution -> execution.stop(Status.CANCELED));
-            timer.shutdownNow();
             workers = active.values().stream().map(execution -> execution.worker).toList();
         }
         boolean interrupted = false;
@@ -216,7 +282,15 @@ public final class CheckEngine implements AutoCloseable {
                     catch (InterruptedException pending) { interrupted = true; }
                 }
             }
-            journal.close();
+            synchronized (this) {
+                if (closed) return;
+                try {
+                    flushPending();
+                    journal.close();
+                    closed = true;
+                    timer.shutdownNow();
+                } finally { closing = false; }
+            }
         } finally {
             if (interrupted) Thread.currentThread().interrupt();
         }

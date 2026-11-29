@@ -20,13 +20,23 @@ import java.util.UUID;
 
 /** Single-owner journal. The engine serializes edits; opening a second writer fails until close. */
 final class CheckHistory implements AutoCloseable {
+    /**
+     * Versioned on-disk document.
+     * @param version format version
+     * @param runs latest durable checkpoint by run ID
+     * @param retention explicitly configured days by profile
+     */
     private record Data(int version, Map<UUID, CheckRun> runs, Map<UUID, Integer> retention) { }
     private final Gson gson = new Gson();
     private final Path file;
     private final FileChannel lock;
     private Data data;
 
-    /** Acquires the workspace history and validates the existing journal before accepting edits. */
+    /**
+     * Acquires the workspace history and validates the existing journal before accepting edits.
+     * @param directory directory holding history.json and the exclusive lock
+     * @throws IOException if locking, reading or validating the journal fails
+     */
     CheckHistory(Path directory) throws IOException {
         Files.createDirectories(directory);
         file = directory.resolve("history.json");
@@ -41,29 +51,49 @@ final class CheckHistory implements AutoCloseable {
         } catch (OverlappingFileLockException inUse) {
             lock.close();
             throw new IOException("Check history is in use", inUse);
-        } catch (IOException | RuntimeException failure) {
+        } catch (RuntimeException invalid) {
+            lock.close();
+            throw new IOException("Invalid check history", invalid);
+        } catch (IOException failure) {
             lock.close();
             throw failure;
         }
     }
 
-    /** Returns an immutable, newest-first view of the committed history. */
+    /**
+     * Returns an immutable, newest-first view of the committed history.
+     * @return committed checkpoints sorted by start and ID
+     */
     List<CheckRun> runs() {
         return data.runs().values().stream().sorted(Comparator.comparingLong(CheckRun::started).reversed()
                 .thenComparing(CheckRun::id)).toList();
     }
 
-    /** Records a checkpoint, making it visible only after successful persistence. */
+    /**
+     * Records a checkpoint, making it visible only after successful persistence.
+     * @param run checkpoint to insert or replace
+     * @throws IOException if the file cannot be replaced
+     */
     void save(CheckRun run) throws IOException {
         var runs = new HashMap<>(data.runs());
         runs.put(run.id(), run);
         commit(new Data(1, runs, data.retention()));
     }
 
-    /** Returns the stored retention policy in days, defaulting to thirty days for a new profile. */
+    /**
+     * Returns the stored retention policy in days, defaulting to thirty days for a new profile.
+     * @param profile policy owner
+     * @return retained days
+     */
     int retention(UUID profile) { return data.retention().getOrDefault(profile, 30); }
 
-    /** Applies updated profile settings and expires terminal runs in the same journal replacement. */
+    /**
+     * Applies updated profile settings and expires terminal runs in the same journal replacement.
+     * @param now current UTC epoch milliseconds
+     * @param profile owner of the new setting, or null to keep existing policies
+     * @param days retention for the selected owner, ignored without an owner
+     * @throws IOException if the change cannot be committed
+     */
     void prune(long now, UUID profile, int days) throws IOException {
         var settings = new HashMap<>(data.retention());
         if (profile != null) settings.put(profile, days);
@@ -75,7 +105,11 @@ final class CheckHistory implements AutoCloseable {
         }
     }
 
-    /** Marks unfinished runs at the last evidenced timestamp before applying expiration. */
+    /**
+     * Marks unfinished runs at the last evidenced timestamp before applying expiration.
+     * @param now recovery time in UTC epoch milliseconds
+     * @throws IOException if recovery or expiry cannot be saved
+     */
     void recover(long now) throws IOException {
         for (var run : runs()) {
             if (run.status() != CheckRun.Status.RUNNING) continue;
@@ -89,7 +123,11 @@ final class CheckHistory implements AutoCloseable {
         prune(now, null, 0);
     }
 
-    /** Replaces the entire metadata-only journal with a completed UTF-8 file in the same directory. */
+    /**
+     * Replaces the entire metadata-only journal with a completed UTF-8 file in the same directory.
+     * @param updated replacement data
+     * @throws IOException if creating, replacing or cleaning up the temporary file fails
+     */
     private void commit(Data updated) throws IOException {
         Path temp = Files.createTempFile(file.getParent(), "history-", ".tmp");
         try {
@@ -102,6 +140,9 @@ final class CheckHistory implements AutoCloseable {
         } finally { Files.deleteIfExists(temp); }
     }
 
-    /** Releases the operating system's journal lock. */
+    /**
+     * Releases the operating system's journal lock.
+     * @throws IOException if the lock channel cannot be closed
+     */
     @Override public void close() throws IOException { lock.close(); }
 }
