@@ -74,6 +74,20 @@ public final class ProtocolChecks {
     }
 
     /**
+     * Measures the certificate actually presented by one explicitly selected implicit TLS endpoint.
+     * Shares the same PKIX, SAN and expiry checks as a protocol check plan.
+     * @param target target with method {@link ProtocolTarget.Method#TLS}
+     * @param deadline absolute connection and handshake deadline
+     * @return verified certificate fingerprint and timing evidence or a classified failure
+     * @throws IllegalArgumentException when the target does not specify implicit TLS
+     * @throws Exception if the connection or certificate cannot be inspected
+     */
+    public static Observation certificate(ProtocolTarget target,Instant deadline) throws Exception {
+        if(target.method()!=ProtocolTarget.Method.TLS)throw new IllegalArgumentException("An implicit TLS target is required");
+        return ListenerCheck.inspect(target,deadline);
+    }
+
+    /**
      * Adapts an observation-producing measurement to the shared engine.
      *
      * @param name public measurement alias

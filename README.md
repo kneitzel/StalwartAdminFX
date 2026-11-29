@@ -293,3 +293,36 @@ Die Datei `runner.json` liegt neben `protocol-targets.json` und `mail-targets.js
 - **Unabhängiger Kanal.** Die optionale Webhook-URL und ein optionaler Bearer-Token werden im Dienstprozess aus den angegebenen Umgebungsvariablen bezogen. Die öffentliche JSON-Nachricht enthält `id`, `point`, bei profilbezogenen Ereignissen `profile`, den Ereigniscode und die UTC-Zeit in Millisekunden. Der HTTPS-Empfänger quittiert mit 2xx und dedupliziert nach der identischen `Idempotency-Key`-UUID. Ausstehende Ereignisse bleiben über Neustarts bis zum Ende ihrer Aufbewahrung erhalten. Nach einem Fehler erfolgt der nächste Zustellversuch frühestens nach 30 Sekunden im laufenden Prozess. Lokales HTTP ist für einen Empfänger auf der numerischen Loopback-Adresse ohne Token möglich. Antworttexte, Adressen von Prüfpostfächern, Message-IDs, Header und Zugangsdaten werden nicht exportiert. Für Alarmierung bei einem Mailausfall den Empfänger über eine vom geprüften Mailsystem unabhängige Infrastruktur betreiben.
 - **Unabhängige Ausfallerkennung.** Der optionale Prometheus-Textfile-Export schreibt Herzschlag, konfiguriertes Ausfallfenster, Anzahl ausstehender Benachrichtigungen und pro Profil Alarmzustand, aufeinanderfolgende Fehler, Wartung und letzten Befund. Ein separater Collector kann den Ausfall bereits während des Stillstands feststellen. Beispiel für den bekannten Messpunkt ist `time() - stalwart_admin_runner_heartbeat_seconds{point="rechenzentrum-west"} > on(point) stalwart_admin_runner_stale_after_seconds`. `absent(stalwart_admin_runner_heartbeat_seconds{point="rechenzentrum-west"})` erfasst einen vollständig ausgefallenen Collector oder eine fehlende Datei.
 - **Laufzeitidentitäten.** Die Umgebungsvariablen der E-Mail-Prüfkonten entsprechen den Referenzen in `mail-targets.json`. Für geschützte JMAP-/MX-Messungen ein eigenes API-Key-Serverprofil konfigurieren. `managementCredentials` bindet seine Serverprofil-UUID an die Variable des eingeschränkten API-Schlüssels. Das Ziel muss dessen Origin entsprechen. OAuth-Browseranmeldung ist dem interaktiven Desktop vorbehalten. Öffentliche DNS-, TLS- und Listenerprüfungen benötigen keine Zugangsdaten.
+
+## Domain-Einrichtung und DNS-Abgleich
+
+**Domain-Einrichtung** im Domaineditor bzw. Inspektor öffnet die Prüfschritte für genau diese
+Domain. Nach dem Anlegen führt dieselbe Schaltfläche unmittelbar vom bestätigten
+Ergebnis dorthin. Bei mehreren Ergebnissen zuerst die gewünschte bestätigte Domain markieren.
+**Zur Domain zurückkehren** öffnet den Domaineditor. Die Einrichtung behält beim erneuten
+Öffnen innerhalb dieser Profilsitzung den gewählten Schritt und dessen letzten Messwert.
+
+Die Sollwerte stammen aus Stalwarts generierter Ansicht `x:Domain.dnsZoneFile`. Der Desktop
+vergleicht die DNS-Records mit der Antwort der angegebenen Resolver-IP und ihres Ports.
+Jeder Schritt zeigt Soll, beobachtete Daten, Messpunkt und Zeitpunkt. Ein CNAME anstelle eines vorgesehenen direkten TXT-Records erscheint mit Zielname als Abweichung. Weitere SPF- oder DMARC-Policies werden neben dem erwarteten Wert als Konflikt angezeigt. Ein fehlender Record,
+ein abweichender Wert und eine fehlgeschlagene Messung haben eigene Zustände.
+**Gewählten Schritt wiederholen** prüft dieselbe Vorgabe nach Änderung des veröffentlichten
+DNS erneut. **Sollwerte und Registry neu lesen** lädt auch eine geänderte Stalwart-Vorgabe.
+
+Für den TLS-Schritt Referenznamen und Port des tatsächlich geprüften **impliziten TLS-Dienstes**
+angeben. Eine optionale IP legt die Verbindung fest, während Zertifikatsname und SNI sich
+weiter nach dem Referenznamen richten. Der Schritt prüft die ausgelieferte Zertifikatskette,
+Identität und konfigurierbare Restlaufzeit. Er zeigt Ablaufzeit und SHA-256-Fingerabdruck des präsentierten Endzertifikats. Die getrennte Registry-Anzeige nennt DKIM-Selektoren,
+Phase und Übergang sowie zur Domain gehörende ACME-Aufgaben mit Status und Fälligkeit.
+Fehlende Task-Rechte erscheinen dort und lassen DNS- und TLS-Prüfungen zugänglich.
+
+Die opt-in-Prüfung `ControlledDomainSetupIT` benötigt die lokale Stalwart-1.2.1-Fixture,
+deren Test-CA und einen kurzlebigen Token im privaten `domain-setup-key.json`
+(Feld `token`). Er benötigt Domain Get/Query/Create/Destroy und DKIM Get/Query/Destroy,
+jedoch keine Task-Rechte. Der Test legt eine neue zufällig benannte Subdomain von `fx.test`
+an, misst eine falsche und die korrigierte MX- und DKIM-Antwort über einen temporären
+lokalen UDP-Resolver und prüft das tatsächlich ausgelieferte TLS-Zertifikat des Stalwart-Ports.
+Zur Bereinigung werden nur die bei der Anlage bestätigten Schlüssel-IDs nach Abgleich von
+Domain, Selektor und Algorithmus verwendet. Ein zusätzlicher oder geänderter Schlüssel stoppt
+die Bereinigung. Registry-ID und generierter Domainname werden erneut geprüft. Aufruf mit `STALWART_DOMAIN_SETUP_WRITE=1 STALWART_FX_FIXTURE="$fixture"
+./mvnw -Dtest=ControlledDomainSetupIT test` in einer Befehlszeile.
