@@ -1,0 +1,157 @@
+package de.neitzel.stalwartadminfx;
+
+import de.neitzel.fx.docking.CloseResult;
+import de.neitzel.fx.docking.DockTarget;
+import de.neitzel.fx.docking.DockableId;
+import de.neitzel.fx.test.FxFixture;
+import de.neitzel.fx.test.FxTest;
+import javafx.geometry.Rectangle2D;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.DialogPane;
+import javafx.scene.control.MenuBar;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.TextArea;
+import javafx.scene.layout.BorderPane;
+import javafx.stage.Screen;
+import javafx.stage.Stage;
+import javafx.stage.Window;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Locale;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@FxTest
+class WorkspaceTest {
+    private static final DockableId NOTE = new DockableId("domain-note");
+
+    record Session(Stage stage, Workspace app) { }
+
+    private Session open(FxFixture fx, Path dir) throws Exception {
+        WorkspaceFiles files = new WorkspaceFiles(dir);
+        return fx.call(() -> {
+            Stage stage = new Stage();
+            Workspace workspace = new Workspace(stage, files, Locale.ENGLISH);
+            stage.show();
+            return new Session(stage, workspace);
+        });
+    }
+
+    private void close(FxFixture fx, Session session) throws Exception {
+        var closing = fx.call(() -> session.app.docking().requestMainWindowClose());
+        assertInstanceOf(CloseResult.Closed.class, await(closing));
+    }
+
+    private CloseResult await(CompletionStage<CloseResult> result) throws Exception {
+        return result.toCompletableFuture().get(10, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void opensFourNamedAreasAndTwoIndependentEditors(FxFixture fx, @TempDir Path dir) throws Exception {
+        var window = open(fx, dir);
+        fx.run(() -> {
+            var areas = window.app.docking().layout().windows().getFirst().areas();
+            assertEquals(4, areas.size());
+            assertEquals(5, areas.stream().flatMap(area -> area.groups().stream())
+                    .mapToInt(group -> group.dockableIds().size()).sum());
+        });
+        close(fx, window);
+    }
+
+    @Test
+    void movingAndResettingKeepDraftUntilUserConsentsToClose(FxFixture fx, @TempDir Path dir) throws Exception {
+        var window = open(fx, dir);
+        var manager = window.app.docking();
+        var field = fx.call(() -> (TextArea) manager.findDockable(NOTE).orElseThrow().getContent().lookup("#draftText"));
+        fx.run(() -> {
+            field.setText("save only after confirmation");
+            assertTrue(manager.findDockable(NOTE).orElseThrow().getTitle().endsWith("*"));
+            manager.move(NOTE, DockTarget.floating());
+            manager.resetLayout();
+            assertSame(field, manager.findDockable(NOTE).orElseThrow().getContent().lookup("#draftText"));
+            assertEquals("save only after confirmation", field.getText());
+        });
+        var cancel = fx.call(() -> manager.requestTabClose(NOTE));
+        answer(fx, ButtonBar.ButtonData.CANCEL_CLOSE);
+        assertInstanceOf(CloseResult.Vetoed.class, await(cancel));
+        assertFalse(Files.exists(dir.resolve("domain-note.txt")));
+
+        var save = fx.call(() -> manager.requestTabClose(NOTE));
+        answer(fx, ButtonBar.ButtonData.YES);
+        assertInstanceOf(CloseResult.Closed.class, await(save));
+        assertEquals("save only after confirmation", Files.readString(dir.resolve("domain-note.txt")));
+        fx.run(() -> {
+            assertTrue(manager.findDockable(NOTE).isEmpty());
+            assertFalse(field.accessibleTextProperty().isBound());
+            command(window, "domain-note").fire();
+            var reopened = (TextArea) manager.findDockable(NOTE).orElseThrow().getContent().lookup("#draftText");
+            assertNotSame(field, reopened);
+            assertEquals("save only after confirmation", reopened.getText());
+            reopened.setText("discard me");
+        });
+        var discard = fx.call(() -> manager.requestTabClose(NOTE));
+        answer(fx, ButtonBar.ButtonData.NO);
+        assertInstanceOf(CloseResult.Closed.class, await(discard));
+        assertEquals("save only after confirmation", Files.readString(dir.resolve("domain-note.txt")));
+        close(fx, window);
+    }
+
+    private MenuItem command(Session window, String id) {
+        var bar = (MenuBar) ((BorderPane) window.stage.getScene().getRoot()).getTop();
+        return bar.getMenus().stream().flatMap(menu -> menu.getItems().stream())
+                .filter(item -> id.equals(item.getId())).findFirst().orElseThrow();
+    }
+
+    private void answer(FxFixture fx, ButtonBar.ButtonData answer) throws Exception {
+        fx.run(() -> {
+            var dialog = Window.getWindows().stream().map(window -> window.getScene().getRoot())
+                    .filter(DialogPane.class::isInstance).map(DialogPane.class::cast).findFirst().orElseThrow();
+            var button = dialog.getButtonTypes().stream().filter(type -> type.getButtonData() == answer).findFirst().orElseThrow();
+            ((Button) dialog.lookupButton(button)).fire();
+        });
+    }
+
+    @Test
+    void restoresPreferencesAndFitsRemovedDisplayBounds(FxFixture fx, @TempDir Path dir) throws Exception {
+        var first = open(fx, dir);
+        fx.run(() -> {
+            var manager = first.app.docking();
+            manager.move(NOTE, DockTarget.floating(new Rectangle2D(80, 80, 360, 280)));
+            assertEquals(2, manager.layout().windows().size());
+            command(first, "german").fire();
+            command(first, "dark").fire();
+            assertEquals("Layout zurücksetzen", command(first, "reset.layout").getText());
+            assertTrue(first.stage.getScene().getStylesheets().stream().anyMatch(sheet -> sheet.contains("dark")));
+        });
+        close(fx, first);
+        var data = new WorkspaceFiles(dir);
+        var current = data.saved();
+        assertNotNull(current);
+        var outside = new Rectangle2D(100000, 100000, 800, 500);
+        var old = current.layout();
+        var moved = old.windows().stream().map(w -> w.main() ? w :
+                new de.neitzel.fx.docking.LayoutSnapshot.Window(w.id(), false, outside, w.roots())).toList();
+        var changedDisplays = new de.neitzel.fx.docking.LayoutSnapshot(old.version(), moved, old.activeDockableId(),
+                old.returnPositions(), old.initialIntents());
+        data.saveLayout(new WorkspaceFiles.Saved(changedDisplays, outside, current.language(), current.theme()));
+        var second = open(fx, dir);
+        fx.run(() -> {
+            assertEquals("Layout zurücksetzen", command(second, "reset.layout").getText());
+            assertTrue(second.stage.getScene().getStylesheets().stream().anyMatch(sheet -> sheet.contains("dark")));
+            assertFalse(Screen.getScreensForRectangle(second.stage.getX(), second.stage.getY(), 100, 100).isEmpty());
+            var layout = second.app.docking().layout();
+            assertEquals(2, layout.windows().size());
+            var floating = layout.windows().stream().filter(w -> !w.main()).findFirst().orElseThrow();
+            assertFalse(Screen.getScreensForRectangle(floating.bounds()).isEmpty());
+            command(second, "reset.layout").fire();
+            assertEquals(1, second.app.docking().layout().windows().size());
+        });
+        close(fx, second);
+    }
+}
