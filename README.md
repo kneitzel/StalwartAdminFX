@@ -14,6 +14,16 @@ repo="$PWD/target-maven-repository"
 ./mvnw "-Dmaven.repo.local=$repo" javafx:run
 ```
 
+Die Maven-Phase `package` erzeugt mit `jpackage` automatisch ein App-Image für das aktuelle Betriebssystem und die aktuelle Architektur. Auch der oben gezeigte `clean verify`-Aufruf baut dieses Image. Das Image enthält den Desktop-Launcher, JavaFX und die Java-Laufzeit. Zum Weitergeben das vollständige Bundle bzw. Verzeichnis kopieren.
+
+| Plattform | Anwendung starten |
+| --- | --- |
+| macOS | `open target/app/StalwartAdminFX.app` |
+| Windows | `target\app\StalwartAdminFX\StalwartAdminFX.exe` |
+| Linux | `target/app/StalwartAdminFX/bin/StalwartAdminFX` |
+
+Mit `-Prunner` entstehen im selben Build zusätzlich die Runner-JAR und `target/runner-lib/`.
+
 Die Tests starten JavaFX mit dem Headless-Toolkit. Sie bedienen die echten Fenster, Editoren und Schließdialoge. Die API-Dokumentation entsteht mit Javadoc und aktiviertem Doclint unter `target/reports/apidocs/`.
 
 ## Arbeitsplatz bedienen
