@@ -1,6 +1,7 @@
 package de.neitzel.stalwartadminfx;
 
 import com.google.gson.Gson;
+import de.neitzel.stalwartadminfx.checks.protocol.*;
 import de.neitzel.stalwartadminfx.checks.CheckEngine;
 import de.neitzel.stalwartadminfx.checks.CheckPlan;
 import de.neitzel.stalwartadminfx.checks.CheckRun;
@@ -32,9 +33,21 @@ final class CheckSession {
      * @param id stable profile identifier
      * @param name operator-assigned label, or null to display the target alias
      * @param target public alias written in checkpoints
-     * @param directory local measurement directory, or null for a history-only profile
+     * @param directory local measurement directory, or null for network and history-only targets
+     * @param protocol configured network target, or null for filesystem and history-only targets
      */
-    record Profile(UUID id, String name, String target, Path directory) { }
+    record Profile(UUID id, String name, String target, Path directory, ProtocolTarget protocol) {
+        /**
+         * Creates the original filesystem or history-only selection.
+         * @param id stable selection UUID
+         * @param name operator-supplied display name or null
+         * @param target public target alias
+         * @param directory local probe directory or null for history only
+         */
+        Profile(UUID id,String name,String target,Path directory) { this(id,name,target,directory,null); }
+        /** @return whether the selection has a current executable configuration */
+        boolean runnable() { return directory != null || protocol != null; }
+    }
 
     /**
      * One consistent view of the profile list and the selected profile's saved state.
@@ -47,6 +60,7 @@ final class CheckSession {
     /** On-disk configuration for one additional local probe profile. */
     private record Configuration(UUID id, String name, String target, String directory) { }
 
+    private final ProtocolChecks.Service service;
     private final Path workspace;
     private final Path directory;
     private final ExecutorService commands = Executors.newSingleThreadExecutor(Thread.ofVirtual().factory());
@@ -58,7 +72,15 @@ final class CheckSession {
      * Prepares the diagnostic service for lazy initialization.
      * @param workspace directory containing profile configuration and journal
      */
-    CheckSession(Path workspace) {
+    CheckSession(Path workspace) { this(workspace,null); }
+
+    /**
+     * Prepares the workspace journal with its authenticated runtime adapter.
+     * @param workspace workspace directory
+     * @param service provider of authenticated protocol observations or null for anonymous checks
+     */
+    CheckSession(Path workspace, ProtocolChecks.Service service) {
+        this.service=service;
         this.workspace = workspace;
         directory = workspace.resolve("checks");
     }
@@ -86,6 +108,10 @@ final class CheckSession {
             }
         } catch (RuntimeException invalid) {
             throw new IOException("Invalid check-profiles.json", invalid);
+        }
+        for(var target:ProtocolTargets.load(workspace)) {
+            var profile=new Profile(target.id(),target.name(),target.alias(),null,target);
+            if(loaded.putIfAbsent(target.id(),profile)!=null) throw new IOException("Duplicate target ID");
         }
         configured = loaded;
         return configured;
@@ -131,6 +157,7 @@ final class CheckSession {
         return submit(() -> {
             var profile = configured().get(id);
             if (profile == null) throw new IllegalArgumentException("No configured probe profile");
+            if (profile.protocol()!=null) return engine().start(ProtocolChecks.plan(profile.protocol(),CheckPlan.Point.DESKTOP,service),CheckPlan.Source.MANUAL);
             Path target = profile.directory();
             var read = new CheckPlan.Step("store-read", CheckPlan.Point.DESKTOP, deadline ->
                     Files.isDirectory(target) && Files.isReadable(target) ? CheckPlan.Finding.SUCCESS : CheckPlan.Finding.FAILED);
@@ -144,6 +171,24 @@ final class CheckSession {
             });
             var plan = new CheckPlan(id, profile.target(), Duration.ofSeconds(10), List.of(read, write));
             return engine().start(plan, CheckPlan.Source.MANUAL);
+        });
+    }
+
+    /**
+     * Adds or edits one configured protocol endpoint on the journal command thread.
+     * @param target validated non-secret settings for the selected diagnostic
+     * @return completion after the on-disk catalog is replaced
+     */
+    CompletionStage<Void> save(ProtocolTarget target) {
+        return submit(() -> {
+            var existing=configured().get(target.id());
+            if(existing!=null && existing.protocol()==null) throw new IllegalArgumentException("Target ID already used");
+            var records=new java.util.ArrayList<>(ProtocolTargets.load(workspace));
+            records.removeIf(value->value.id().equals(target.id()));
+            records.add(target);
+            ProtocolTargets.save(workspace,records);
+            configured=null;
+            return null;
         });
     }
 

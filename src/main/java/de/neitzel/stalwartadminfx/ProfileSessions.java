@@ -120,6 +120,18 @@ final class ProfileSessions implements AutoCloseable {
     }
 
     /**
+     * Obtains the Stalwart HTTP companion of a still-current authenticated profile.
+     * Its lifecycle and authentication remain owned by this session manager.
+     * @param owner verified snapshot for an authorized operation
+     * @return session-owned server HTTP access
+     * @throws CancellationException if the snapshot has been superseded
+     */
+    synchronized StalwartAccess http(Context owner) {
+        if (owner == null || owner != current) throw new CancellationException();
+        return active.http;
+    }
+
+    /**
      * Replaces ongoing authentication and verifies discovery, permissions and schema
      * asynchronously.
      *

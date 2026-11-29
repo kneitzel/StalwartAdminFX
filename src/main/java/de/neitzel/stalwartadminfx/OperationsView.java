@@ -44,6 +44,7 @@ final class OperationsView extends VBox implements AutoCloseable {
     private final Label details = new Label();
     private final Label error = new Label();
     private final Button start = new Button();
+    private final Button editTarget = new Button();
     private final Button cancel = new Button();
     private final Spinner<Integer> retention = new Spinner<>(1, 3650, 30);
     private final Timeline polling = new Timeline(new KeyFrame(Duration.seconds(1), event -> refresh()));
@@ -61,8 +62,9 @@ final class OperationsView extends VBox implements AutoCloseable {
      * @param checks session shared by reopened dockables
      * @param language active language for dates and labels
      * @param messages localized workspace messages
+     * @param owner supplier of the current profile for configuring authenticated measurements
      */
-    OperationsView(CheckSession checks, Localizer language, Messages messages) {
+    OperationsView(CheckSession checks, Localizer language, Messages messages, java.util.function.Supplier<ProfileSessions.Context> owner) {
         this.checks = checks;
         this.language = language;
         this.messages = messages;
@@ -91,6 +93,13 @@ final class OperationsView extends VBox implements AutoCloseable {
                 refresh();
             }));
         });
+        var addTarget=new Button();
+        addTarget.setId("check-add-target"); editTarget.setId("check-edit-target");
+        addTarget.textProperty().bind(messages.observable("probe.add"));
+        editTarget.textProperty().bind(messages.observable("probe.edit"));
+        editTarget.setDisable(true);
+        addTarget.setOnAction(event->editProtocol(null,owner.get()));
+        editTarget.setOnAction(event->{ var selected=profiles.getValue(); if(selected!=null && selected.protocol()!=null) editProtocol(selected.protocol(),owner.get()); });
         cancel.textProperty().bind(messages.observable("check.cancel"));
         cancel.setOnAction(event -> {
             var selected = runs.getSelectionModel().getSelectedItem();
@@ -132,12 +141,26 @@ final class OperationsView extends VBox implements AutoCloseable {
         setVgrow(body, Priority.ALWAYS);
         error.setManaged(false);
         error.setVisible(false);
-        getChildren().addAll(new HBox(8, profiles, start, cancel, keep, retention), error, body);
+        getChildren().addAll(new javafx.scene.layout.FlowPane(8,4, profiles, start, cancel, addTarget, editTarget, keep, retention), error, body);
         language.localeProperty().addListener(localeListener);
         polling.setCycleCount(Timeline.INDEFINITE);
         polling.play();
         refresh();
         showDetails();
+    }
+
+    /**
+     * Commits one edited endpoint and selects it after the catalog write.
+     * @param before existing target or null when adding
+     * @param owner currently authenticated profile or null
+     */
+    private void editProtocol(de.neitzel.stalwartadminfx.checks.protocol.ProtocolTarget before,ProfileSessions.Context owner) {
+        ProtocolEditor.show(getScene().getWindow(),messages,before,owner).ifPresent(target ->
+            checks.save(target).whenComplete((ignored,error)->Platform.runLater(()->{
+                if(closed) return;
+                if(error!=null) { showFailure(); return; }
+                switchProfile(target.id());
+            })));
     }
 
     /**
@@ -220,7 +243,8 @@ final class OperationsView extends VBox implements AutoCloseable {
                 } finally { updating = false; }
             }
             if (choice.isEmpty()) { switchProfile(profiles.getValue().id()); return; }
-            start.setDisable(choice.get().directory() == null);
+            start.setDisable(!choice.get().runnable());
+            editTarget.setDisable(choice.get().protocol() == null);
             confirmedDays = state.days();
             setDays(confirmedDays);
             retention.setDisable(false);
@@ -278,6 +302,10 @@ final class OperationsView extends VBox implements AutoCloseable {
             String duration = phase.ended() == null ? "…" : (phase.ended() - phase.started()) + " ms";
             text.append('\n').append(alias(phase.name())).append(" · ").append(messages.text("check.point." + phase.point()))
                     .append(" · ").append(status(phase.status())).append(" · ").append(time(phase.started())).append(" · ").append(duration);
+            if (!phase.evidence().isEmpty()) {
+                String key="probe.result."+phase.evidence();
+                text.append("\n    ").append(messages.defines(key)?messages.text(key):phase.evidence());
+            }
         }
         details.setText(text.toString());
     }

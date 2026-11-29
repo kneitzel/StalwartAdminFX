@@ -24,6 +24,18 @@
     </properties>
     <dependencies>
         <dependency>
+            <groupId>dnsjava</groupId>
+            <artifactId>dnsjava</artifactId>
+            <version>3.6.3</version>
+            <exclusions>
+                <!-- The workbench already receives SLF4J 2 through its existing dependencies. -->
+                <exclusion>
+                    <groupId>org.slf4j</groupId>
+                    <artifactId>slf4j-api</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
             <groupId>com.github.javakeyring</groupId>
             <artifactId>java-keyring</artifactId>
             <version>${java-keyring.version}</version>

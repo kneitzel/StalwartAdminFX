@@ -102,6 +102,8 @@ public record CheckRun(UUID id, UUID profile, String target, CheckPlan.Source so
         RUNNING,
         /** Every required condition for this run or phase was observed. */
         SUCCESS,
+        /** A measurement succeeded with a condition requiring attention. */
+        WARNING,
         /** A measured condition failed or a probe raised an exception. */
         FAILED,
         /** No conclusive measurement was available. */
@@ -121,18 +123,39 @@ public record CheckRun(UUID id, UUID profile, String target, CheckPlan.Source so
      * @param started phase start in UTC epoch milliseconds
      * @param ended phase end or null while running
      * @param status observed phase state
+     * @param evidence selected public technical data, empty for legacy checkpoints
      */
-    public record Phase(String name, CheckPlan.Point point, long started, Long ended, Status status) {
+    public record Phase(String name, CheckPlan.Point point, long started, Long ended, Status status, String evidence) {
+        /**
+         * Creates a phase without additional evidence.
+         * @param name public step alias
+         * @param point measurement point
+         * @param started start in epoch milliseconds
+         * @param ended end in epoch milliseconds, or null while active
+         * @param status phase state
+         */
+        public Phase(String name, CheckPlan.Point point, long started, Long ended, Status status) {
+            this(name, point, started, ended, status, "");
+        }
+
+        /**
+         * Reports technical details captured by the phase.
+         * @return bounded public measurement data or an empty string
+         */
+        @Override public String evidence() { return evidence; }
+
         /**
          * Captures the timing and finding of one observed stage.
          * @param name public stage alias
          * @param point measurement point
          * @param started start in UTC epoch milliseconds
          * @param ended end in UTC epoch milliseconds, or null while running
+         * @param evidence selected public data, null or empty for a metadata-only observation
          * @param status active or terminal phase status
          * @throws NullPointerException if name, point or status is null
          */
         public Phase {
+            if (evidence == null) evidence = "";
             java.util.Objects.requireNonNull(name);
             java.util.Objects.requireNonNull(point);
             java.util.Objects.requireNonNull(status);
@@ -197,10 +220,22 @@ public record CheckRun(UUID id, UUID profile, String target, CheckPlan.Source so
      * @return updated checkpoint
      */
     CheckRun record(Status finding, long now, boolean terminal) {
+        return record(finding, now, terminal, "");
+    }
+
+    /**
+     * Finishes a phase and attaches its observed public evidence.
+     * @param finding measured or administrative outcome
+     * @param now end in epoch milliseconds
+     * @param terminal whether this observation closes the run
+     * @param evidence bounded public projection of the measured data
+     * @return updated checkpoint
+     */
+    CheckRun record(Status finding, long now, boolean terminal, String evidence) {
         var phases = new ArrayList<>(steps);
         if (!phases.isEmpty() && phases.getLast().status() == Status.RUNNING) {
             var phase = phases.removeLast();
-            phases.add(new Phase(phase.name(), phase.point(), phase.started(), Math.max(now, phase.started()), finding));
+            phases.add(new Phase(phase.name(), phase.point(), phase.started(), Math.max(now, phase.started()), finding, evidence));
         }
         return new CheckRun(id, profile, target, source, started, deadline, terminal ? Math.max(started, now) : null,
                 terminal ? finding : Status.RUNNING, phases);
