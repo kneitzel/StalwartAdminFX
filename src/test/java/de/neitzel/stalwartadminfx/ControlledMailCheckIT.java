@@ -16,6 +16,8 @@ import javafx.scene.control.*;
 import javafx.stage.Stage;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.net.URI;
@@ -26,6 +28,8 @@ import java.util.*;
  * Opens actual Operations targets on the private internal fixture and verifies each transport
  * combination.
  */
+@EnabledIfEnvironmentVariable(named = "STALWART_FX_FIXTURE", matches = ".+")
+@ExtendWith(FixtureTrust.class)
 @FxTest
 class ControlledMailCheckIT {
     @Test
@@ -38,9 +42,6 @@ class ControlledMailCheckIT {
         var origin = URI.create(test.get("base_url").getAsString());
         assertEquals("127.0.0.1", origin.getHost());
         assertEquals("https", origin.getScheme());
-        System.setProperty("javax.net.ssl.trustStore", test.get("truststore_file").getAsString());
-        System.setProperty(
-                "javax.net.ssl.trustStorePassword", test.get("truststore_password").getAsString());
         String source = test.get("sender").getAsString(),
                 destination = test.get("receiver").getAsString();
         assertNotEquals(source, destination);
@@ -130,6 +131,7 @@ class ControlledMailCheckIT {
                     if (details.contains("Submission refused")
                             || details.contains("outcome unknown")
                             || details.contains("unavailable")
+                            || details.contains("Recipient-specific delivery failure confirmed")
                             || details.contains("no verified receipt")) break;
                     Thread.sleep(100);
                 }
