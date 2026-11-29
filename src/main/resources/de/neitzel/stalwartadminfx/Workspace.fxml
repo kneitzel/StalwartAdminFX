@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import de.neitzel.fx.docking.*?>
+<DockPane xmlns:fx="http://javafx.com/fxml/1">
+    <initialLayout>
+        <DockLayout>
+            <center><DockGroupDefinition destinationId="editors"/></center>
+            <left><DockGroupDefinition destinationId="explorer" preferredWidth="230" collapsible="true"/></left>
+            <right><DockGroupDefinition destinationId="inspector" preferredWidth="225" collapsible="true"/></right>
+            <bottom><DockGroupDefinition destinationId="operations" preferredHeight="155" collapsible="true"/></bottom>
+        </DockLayout>
+    </initialLayout>
+</DockPane>

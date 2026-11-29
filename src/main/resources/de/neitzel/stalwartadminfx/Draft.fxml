@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?neitzel-model de.neitzel.stalwartadminfx.Draft?>
+<?import de.neitzel.fx.view.BindingList?>
+<?import de.neitzel.fx.view.DirectBinding?>
+<?import javafx.scene.control.TextArea?>
+<?import javafx.scene.layout.BorderPane?>
+<BorderPane xmlns:fx="http://javafx.com/fxml/1">
+    <fx:define>
+        <BindingList>
+            <DirectBinding control="draftText" property="text" path="text" direction="both"/>
+        </BindingList>
+    </fx:define>
+    <center><TextArea fx:id="draftText" wrapText="true"/></center>
+</BorderPane>

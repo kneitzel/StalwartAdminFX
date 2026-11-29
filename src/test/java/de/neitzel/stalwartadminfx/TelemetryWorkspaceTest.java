@@ -1,0 +1,617 @@
+package de.neitzel.stalwartadminfx;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.google.gson.Gson;
+import com.sun.net.httpserver.HttpExchange;
+
+import de.neitzel.fx.docking.DockableId;
+import de.neitzel.fx.test.*;
+import de.neitzel.net.jmap.stalwart.management.TelemetrySnapshot.Source;
+
+import javafx.scene.Parent;
+import javafx.scene.control.*;
+import javafx.scene.layout.BorderPane;
+import javafx.stage.Stage;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.*;
+
+@FxTest
+class TelemetryWorkspaceTest {
+    static final DockableId TOOL = new DockableId("telemetry");
+
+    static void json(HttpExchange e, Object value) throws IOException {
+        try (e) {
+            var body = new Gson().toJson(value).getBytes(StandardCharsets.UTF_8);
+            e.sendResponseHeaders(200, body.length);
+            e.getResponseBody().write(body);
+        }
+    }
+
+    static Parent open(Workspace app, Stage stage) {
+        var bar = (MenuBar) ((BorderPane) stage.getScene().getRoot()).getTop();
+        bar.getMenus().stream()
+                .flatMap(m -> m.getItems().stream())
+                .filter(i -> "telemetry".equals(i.getId()))
+                .findFirst()
+                .orElseThrow()
+                .fire();
+        return (Parent) app.docking().findDockable(TOOL).orElseThrow().getContent();
+    }
+
+    @SuppressWarnings("unchecked")
+    static void source(Parent panel, Source value) {
+        ((ComboBox<Source>) panel.lookup("#telemetrySource")).setValue(value);
+    }
+
+    static String status(Parent panel) {
+        return ((Label) panel.lookup("#telemetryStatus")).getText();
+    }
+
+    @Test
+    void communityShowsIndependentSourceStatesInBottomDock(FxFixture fx, @TempDir Path dir)
+            throws Exception {
+        try (var server = new ProfileSessionsTest.Server("sysLogQuery")) {
+            server.server.createContext(
+                    "/api/account",
+                    e ->
+                            json(
+                                    e,
+                                    Map.of(
+                                            "permissions",
+                                            List.of("sysLogQuery", "sysLogGet"),
+                                            "edition",
+                                            "community",
+                                            "locale",
+                                            "en")));
+            var mode = new java.util.concurrent.atomic.AtomicReference<>("notConfigured");
+            server.server.createContext(
+                    "/jmap/",
+                    e -> {
+                        var method =
+                                com.google.gson.JsonParser.parseString(
+                                                new String(
+                                                        e.getRequestBody().readAllBytes(),
+                                                        StandardCharsets.UTF_8))
+                                        .getAsJsonObject()
+                                        .getAsJsonArray("methodCalls")
+                                        .get(0)
+                                        .getAsJsonArray();
+                        String reply = mode.get();
+                        String name = "empty".equals(reply) ? method.get(0).getAsString() : "error";
+                        Object result =
+                                switch (reply) {
+                                    case "empty" ->
+                                            Map.of(
+                                                    "accountId",
+                                                    "a",
+                                                    "position",
+                                                    0,
+                                                    "queryState",
+                                                    "s",
+                                                    "ids",
+                                                    List.of());
+                                    case "denied" -> Map.of("type", "forbidden");
+                                    case "unknown" -> Map.of("type", "serverUnavailable");
+                                    default ->
+                                            Map.of(
+                                                    "type",
+                                                    "invalidArguments",
+                                                    "description",
+                                                    "No log tracers configured on the server");
+                                };
+                        json(
+                                e,
+                                Map.of(
+                                        "sessionState",
+                                        "s",
+                                        "methodResponses",
+                                        List.of(
+                                                List.of(
+                                                        name,
+                                                        result,
+                                                        method.get(2).getAsString()))));
+                    });
+            var profile =
+                    new ServerProfile(
+                            UUID.randomUUID(),
+                            "node",
+                            "",
+                            server.origin,
+                            ServerProfile.Method.API_KEY,
+                            "");
+            new ServerProfiles(dir).save(profile);
+            Stage stage = fx.call(Stage::new);
+            var app =
+                    fx.call(
+                            () -> {
+                                var workspace =
+                                        new Workspace(
+                                                stage, new WorkspaceFiles(dir), Locale.ENGLISH);
+                                stage.show();
+                                return workspace;
+                            });
+            try {
+                var panel = fx.call(() -> open(app, stage));
+                fx.run(
+                        () -> {
+                            ((PasswordField) stage.getScene().lookup("#profileKey"))
+                                    .setText("fixtureKey");
+                            ((Button) stage.getScene().lookup("#profileConnect")).fire();
+                        });
+                fx.await(
+                        "explicitly absent file tracer",
+                        () -> status(panel).contains("file tracer"));
+                for (var state :
+                        Map.of(
+                                        "denied",
+                                        "Permission",
+                                        "unknown",
+                                        "could not be determined",
+                                        "empty",
+                                        "No observations")
+                                .entrySet()) {
+                    mode.set(state.getKey());
+                    fx.run(() -> ((Button) panel.lookup("#telemetryRefresh")).fire());
+                    fx.await(state.getKey(), () -> status(panel).contains(state.getValue()));
+                }
+                fx.run(() -> source(panel, Source.TRACE));
+                fx.await(
+                        "edition separate from empty and denied",
+                        () -> status(panel).contains("Enterprise"));
+                fx.run(() -> ((Button) stage.getScene().lookup("#profileLogout")).fire());
+                fx.await(
+                        "old observations cleared",
+                        () ->
+                                ((TableView<?>) panel.lookup("#telemetryRows")).getItems().isEmpty()
+                                        && !status(panel).contains("Enterprise"));
+            } finally {
+                fx.run(stage::hide);
+            }
+        }
+    }
+
+    static Workspace login(FxFixture fx, Stage stage, Path dir, ServerProfile profile)
+            throws Exception {
+        new ServerProfiles(dir).save(profile);
+        var workspace =
+                fx.call(
+                        () -> {
+                            var w = new Workspace(stage, new WorkspaceFiles(dir), Locale.ENGLISH);
+                            stage.show();
+                            ((PasswordField) stage.getScene().lookup("#profileKey"))
+                                    .setText("fixtureKey");
+                            ((Button) stage.getScene().lookup("#profileConnect")).fire();
+                            return w;
+                        });
+        fx.await("authenticated", () -> workspace.sessions().current() != null);
+        return workspace;
+    }
+
+    @Test
+    void followsQueueToExactNodeEventAndBack(FxFixture fx, @TempDir Path dir) throws Exception {
+        try (var server = new ProfileSessionsTest.Server("sysLogGet")) {
+            server.server.createContext(
+                    "/api/account",
+                    e ->
+                            json(
+                                    e,
+                                    Map.of(
+                                            "permissions",
+                                            List.of(
+                                                    "sysLogGet",
+                                                    "sysLogQuery",
+                                                    "sysQueuedMessageGet",
+                                                    "sysQueuedMessageQuery"),
+                                            "edition",
+                                            "community",
+                                            "locale",
+                                            "en")));
+            var exactQuery = new java.util.concurrent.atomic.AtomicBoolean();
+            server.server.createContext(
+                    "/jmap/",
+                    e -> {
+                        var c =
+                                com.google.gson.JsonParser.parseString(
+                                                new String(
+                                                        e.getRequestBody().readAllBytes(),
+                                                        StandardCharsets.UTF_8))
+                                        .getAsJsonObject()
+                                        .getAsJsonArray("methodCalls")
+                                        .get(0)
+                                        .getAsJsonArray();
+                        var name = c.get(0).getAsString();
+                        var args = c.get(1).getAsJsonObject();
+                        Object result =
+                                switch (name) {
+                                    case "x:QueuedMessage/query" ->
+                                            Map.of(
+                                                    "accountId",
+                                                    "a",
+                                                    "queryState",
+                                                    "s",
+                                                    "position",
+                                                    0,
+                                                    "total",
+                                                    1,
+                                                    "ids",
+                                                    List.of("singleton"));
+                                    case "x:QueuedMessage/get" ->
+                                            Map.of(
+                                                    "accountId",
+                                                    "a",
+                                                    "state",
+                                                    "s",
+                                                    "list",
+                                                    List.of(
+                                                            Map.of(
+                                                                    "id",
+                                                                    "singleton",
+                                                                    "recipients",
+                                                                    Map.of(
+                                                                            "one@example.org",
+                                                                            Map.of(
+                                                                                    "status",
+                                                                                    Map.of(
+                                                                                            "@type",
+                                                                                            "TemporaryFailure"))))));
+                                    case "x:Log/query" -> {
+                                        if (args.has("filter")
+                                                && "20080258862541"
+                                                        .equals(
+                                                                args.getAsJsonObject("filter")
+                                                                        .get("text")
+                                                                        .getAsString()))
+                                            exactQuery.set(true);
+                                        yield Map.of(
+                                                "accountId",
+                                                "a",
+                                                "position",
+                                                0,
+                                                "queryState",
+                                                "0",
+                                                "ids",
+                                                args.has("anchor")
+                                                        ? List.of()
+                                                        : List.of("l1", "l2"));
+                                    }
+                                    case "x:Log/get" ->
+                                            Map.of(
+                                                    "accountId",
+                                                    "a",
+                                                    "state",
+                                                    "s",
+                                                    "list",
+                                                    List.of(
+                                                            Map.of(
+                                                                    "id",
+                                                                    "l1",
+                                                                    "event",
+                                                                    "delivery.failed",
+                                                                    "timestamp",
+                                                                    java.time.Instant.now()
+                                                                            .toString(),
+                                                                    "details",
+                                                                    "queueId = 20080258862541,"
+                                                                        + " reason = temporary"),
+                                                            Map.of(
+                                                                    "id",
+                                                                    "l2",
+                                                                    "event",
+                                                                    "another",
+                                                                    "timestamp",
+                                                                    java.time.Instant.now()
+                                                                            .toString(),
+                                                                    "details",
+                                                                    "queueId = 200802588625419")));
+                                    default -> throw new AssertionError(name);
+                                };
+                        json(
+                                e,
+                                Map.of(
+                                        "sessionState",
+                                        "s",
+                                        "methodResponses",
+                                        List.of(List.of(name, result, c.get(2).getAsString()))));
+                    });
+            Stage stage = fx.call(Stage::new);
+            var app =
+                    login(
+                            fx,
+                            stage,
+                            dir,
+                            new ServerProfile(
+                                    UUID.randomUUID(),
+                                    "node",
+                                    "",
+                                    server.origin,
+                                    ServerProfile.Method.API_KEY,
+                                    ""));
+            try {
+                fx.run(() -> ((Button) stage.getScene().lookup("#openQueue")).fire());
+                fx.await(
+                        "queue entry",
+                        () ->
+                                !((TableView<?>) stage.getScene().lookup("#queueMessages"))
+                                        .getItems()
+                                        .isEmpty());
+                var detail =
+                        fx.call(
+                                () -> {
+                                    ((TableView<?>) stage.getScene().lookup("#queueMessages"))
+                                            .getSelectionModel()
+                                            .selectFirst();
+                                    ((Button) stage.getScene().lookup("#queueOpen")).fire();
+                                    return (Parent)
+                                            app.docking()
+                                                    .findDockable(
+                                                            new DockableId(
+                                                                    QueueLocation.message(
+                                                                            app.sessions()
+                                                                                    .current(),
+                                                                            "singleton")))
+                                                    .orElseThrow()
+                                                    .getContent();
+                                });
+                fx.await("recipient details", () -> !detail.lookup("#queueEvents").isDisabled());
+                var panel =
+                        fx.call(
+                                () -> {
+                                    ((Button) detail.lookup("#queueEvents")).fire();
+                                    return (Parent)
+                                            app.docking()
+                                                    .findDockable(TOOL)
+                                                    .orElseThrow()
+                                                    .getContent();
+                                });
+                fx.await(
+                        "exact queue correlation",
+                        () ->
+                                exactQuery.get()
+                                        && ((TableView<?>) panel.lookup("#telemetryRows"))
+                                                        .getItems()
+                                                        .size()
+                                                == 1);
+                fx.run(
+                        () -> {
+                            var t = (TableView<?>) panel.lookup("#telemetryRows");
+                            t.getSelectionModel().selectFirst();
+                            assertEquals("delivery.failed", t.getColumns().get(3).getCellData(0));
+                            assertFalse(panel.lookup("#telemetryOpenQueue").isDisabled());
+                            ((Button) panel.lookup("#telemetryOpenQueue")).fire();
+                        });
+                fx.run(() -> source(panel, Source.PROMETHEUS));
+                fx.await(
+                        "aggregates do not claim a queue relation",
+                        () -> status(panel).contains("no individual queue"));
+            } finally {
+                fx.run(stage::hide);
+            }
+        }
+    }
+
+    @Test
+    void liveEnterpriseStreamPausesReconnectsAndClosesUpstream(FxFixture fx, @TempDir Path dir)
+            throws Exception {
+        try (var server = new ProfileSessionsTest.Server("liveTracing")) {
+
+            server.server.createContext(
+                    "/api/account",
+                    e ->
+                            json(
+                                    e,
+                                    Map.of(
+                                            "permissions",
+                                            List.of("liveTracing"),
+                                            "edition",
+                                            "enterprise",
+                                            "locale",
+                                            "en")));
+            var starts = new java.util.concurrent.atomic.AtomicInteger();
+            var closed = new java.util.concurrent.atomic.AtomicInteger();
+            server.server.createContext(
+                    "/api/live/tracing",
+                    e -> {
+                        try (e) {
+                            e.getResponseHeaders().set("Content-Type", "text/event-stream");
+                            e.sendResponseHeaders(200, 0);
+                            starts.incrementAndGet();
+                            String event =
+                                    "event: trace\n"
+                                        + "data:"
+                                        + " [{\"event\":\"delivery.failed\",\"keyValues\":[{\"key\":\"queueId\",\"value\":{\"@type\":\"UnsignedInt\",\"value\":20080258862541}}]}]\n\n";
+                            while (true) {
+                                e.getResponseBody().write(event.getBytes(StandardCharsets.UTF_8));
+                                e.getResponseBody().flush();
+                                try {
+                                    Thread.sleep(30);
+                                } catch (InterruptedException stop) {
+                                    break;
+                                }
+                            }
+                        } catch (IOException ended) {
+                        } finally {
+                            closed.incrementAndGet();
+                        }
+                    });
+            Stage stage = fx.call(Stage::new);
+            var app =
+                    login(
+                            fx,
+                            stage,
+                            dir,
+                            new ServerProfile(
+                                    UUID.randomUUID(),
+                                    "enterprise",
+                                    "",
+                                    server.origin,
+                                    ServerProfile.Method.API_KEY,
+                                    ""));
+            try {
+                var panel = fx.call(() -> open(app, stage));
+                fx.run(() -> source(panel, Source.LIVE_TRACE));
+                fx.await(
+                        "SSE observations",
+                        () ->
+                                starts.get() == 1
+                                        && !((TableView<?>) panel.lookup("#telemetryRows"))
+                                                .getItems()
+                                                .isEmpty());
+                fx.run(() -> ((Button) panel.lookup("#telemetryPause")).fire());
+                fx.await(
+                        "upstream paused",
+                        () ->
+                                closed.get() == 1
+                                        && ((Label) panel.lookup("#telemetryGap"))
+                                                .getText()
+                                                .contains("Data gap"));
+                fx.run(() -> ((Button) panel.lookup("#telemetryRefresh")).fire());
+                fx.await(
+                        "reconnected with gap visible",
+                        () ->
+                                starts.get() == 2
+                                        && status(panel).contains("Observations available")
+                                        && !((Label) panel.lookup("#telemetryGap"))
+                                                .getText()
+                                                .isEmpty());
+                fx.run(() -> app.docking().requestTabClose(TOOL));
+                fx.await(
+                        "upstream closed with dockable",
+                        () -> closed.get() == 2 && app.docking().findDockable(TOOL).isEmpty());
+            } finally {
+                fx.run(stage::hide);
+            }
+        }
+    }
+
+    @Test
+    void scrapeRefreshUsesDedicatedCredentialAndNeverDisplaysNegativeRate(
+            FxFixture fx, @TempDir Path dir) throws Exception {
+        try (var server = new ProfileSessionsTest.Server("sysLogGet")) {
+            var counter = new java.util.concurrent.atomic.AtomicInteger(10);
+            var header = new java.util.concurrent.atomic.AtomicReference<String>();
+            server.server.createContext(
+                    "/metrics/prometheus",
+                    e -> {
+                        try (e) {
+                            header.set(e.getRequestHeaders().getFirst("Authorization"));
+                            var b =
+                                    ("# TYPE count_total counter\ncount_total "
+                                                    + counter.get()
+                                                    + "\n")
+                                            .getBytes(StandardCharsets.UTF_8);
+                            e.sendResponseHeaders(200, b.length);
+                            e.getResponseBody().write(b);
+                        }
+                    });
+            Stage stage = fx.call(Stage::new);
+            var app =
+                    login(
+                            fx,
+                            stage,
+                            dir,
+                            new ServerProfile(
+                                    UUID.randomUUID(),
+                                    "node",
+                                    "",
+                                    server.origin,
+                                    ServerProfile.Method.API_KEY,
+                                    ""));
+            try {
+                var panel = fx.call(() -> open(app, stage));
+                fx.run(() -> source(panel, Source.PROMETHEUS));
+                var table = fx.call(() -> (TableView<?>) panel.lookup("#telemetryRows"));
+                fx.await("first anonymous scrape", () -> table.getItems().size() == 1);
+                assertNull(header.get());
+                fx.run(
+                        () -> {
+                            counter.set(20);
+                            ((PasswordField) panel.lookup("#telemetryCredential"))
+                                    .setText("Basic dedicated");
+                            ((Button) panel.lookup("#telemetryRefresh")).fire();
+                        });
+                fx.await(
+                        "derived counter rate",
+                        () ->
+                                table.getItems().size() == 1
+                                        && ((TelemetryRows.Row) table.getItems().getFirst()).rate()
+                                                != null);
+                assertEquals("Basic dedicated", header.get());
+                fx.run(
+                        () -> {
+                            counter.set(2);
+                            ((Button) panel.lookup("#telemetryRefresh")).fire();
+                        });
+                fx.await(
+                        "restart begins new series",
+                        () ->
+                                table.getItems().size() == 1
+                                        && ((TelemetryRows.Row) table.getItems().getFirst()).rate()
+                                                == null);
+            } finally {
+                fx.run(stage::hide);
+            }
+        }
+    }
+
+    @Test
+    void configuredHistoryLinkIsProfileBoundAndOpensOnlyOnUserAction(
+            FxFixture fx, @TempDir Path dir) throws Exception {
+        java.net.URI dashboard = java.net.URI.create("https://monitor.example.test/d/stalwart");
+        try (var server = new ProfileSessionsTest.Server("sysLogGet")) {
+            var profile =
+                    new ServerProfile(
+                            UUID.randomUUID(),
+                            "node",
+                            "",
+                            server.origin,
+                            ServerProfile.Method.API_KEY,
+                            "",
+                            dashboard);
+            new ServerProfiles(dir).save(profile);
+            assertEquals(dashboard, new ServerProfiles(dir).all().getFirst().monitoring());
+            var opened = new java.util.concurrent.CopyOnWriteArrayList<java.net.URI>();
+            Stage stage = fx.call(Stage::new);
+            var app =
+                    fx.call(
+                            () -> {
+                                var w =
+                                        new Workspace(
+                                                stage,
+                                                new WorkspaceFiles(dir),
+                                                Locale.ENGLISH,
+                                                java.util.concurrent.Executors
+                                                        .newSingleThreadExecutor(),
+                                                CredentialVault.system(),
+                                                opened::add);
+                                stage.show();
+                                ((PasswordField) stage.getScene().lookup("#profileKey"))
+                                        .setText("fixtureKey");
+                                ((Button) stage.getScene().lookup("#profileConnect")).fire();
+                                return w;
+                            });
+            try {
+                fx.await("authenticated", () -> app.sessions().current() != null);
+                var panel = fx.call(() -> open(app, stage));
+                fx.run(
+                        () -> {
+                            assertTrue(opened.isEmpty());
+                            ((Button) panel.lookup("#telemetryExternal")).fire();
+                        });
+                assertEquals(List.of(dashboard), opened);
+                fx.run(() -> ((Button) stage.getScene().lookup("#profileLogout")).fire());
+                fx.await(
+                        "disconnected external link disabled",
+                        () -> panel.lookup("#telemetryExternal").isDisabled());
+            } finally {
+                fx.run(stage::hide);
+            }
+        }
+    }
+}

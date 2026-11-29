@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?neitzel-model de.neitzel.stalwartadminfx.TelemetryDocument?>
+<?import de.neitzel.fx.view.BindingList?>
+<?import de.neitzel.fx.view.DirectBinding?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<VBox xmlns:fx="http://javafx.com/fxml/1" spacing="5">
+    <fx:define><BindingList>
+        <DirectBinding control="telemetryStatus" property="text" path="status" direction="view"/>
+    </BindingList></fx:define>
+    <FlowPane fx:id="telemetryTools" hgap="7" vgap="3"/>
+    <Label fx:id="telemetryStatus" wrapText="true"/>
+    <Label fx:id="telemetryGap" wrapText="true"/>
+    <TableView fx:id="telemetryRows" VBox.vgrow="ALWAYS"/>
+</VBox>

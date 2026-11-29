@@ -1,0 +1,153 @@
+package de.neitzel.stalwartadminfx;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.google.gson.Gson;
+import com.sun.net.httpserver.*;
+
+import de.neitzel.stalwartadminfx.checks.mail.*;
+
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.net.*;
+import java.nio.file.*;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+import javax.net.ssl.SSLContext;
+
+class RunnerNotificationTest {
+    @Test
+    void mailOutageReachesAnIndependentAuthenticatedHttpsChannelAfterRestart(@TempDir Path dir)
+            throws Exception {
+        var ssl = LoopbackTls.create(dir);
+        var prior = SSLContext.getDefault();
+        var webhook = HttpsServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        webhook.setHttpsConfigurator(new HttpsConfigurator(ssl));
+        var events = new CopyOnWriteArrayList<String>();
+        var keys = new CopyOnWriteArrayList<String>();
+        var credentials = new CopyOnWriteArrayList<String>();
+        webhook.createContext(
+                "/alarm",
+                ex -> {
+                    try (ex) {
+                        events.add(
+                                new String(
+                                        ex.getRequestBody().readAllBytes(),
+                                        java.nio.charset.StandardCharsets.UTF_8));
+                        keys.add(ex.getRequestHeaders().getFirst("Idempotency-Key"));
+                        credentials.add(ex.getRequestHeaders().getFirst("Authorization"));
+                        ex.sendResponseHeaders(events.size() == 1 ? 503 : 204, -1);
+                    }
+                });
+        webhook.start();
+        SSLContext.setDefault(ssl);
+        try {
+            var profile = UUID.randomUUID();
+            var source =
+                    new MailTarget.Endpoint(
+                            MailTarget.Method.SMTPS,
+                            "127.0.0.1",
+                            1,
+                            "local.sender",
+                            "sender@example.test",
+                            "RUNNER_TEST_MISSING_KEY",
+                            "",
+                            "");
+            var dest =
+                    new MailTarget.Endpoint(
+                            MailTarget.Method.JMAP,
+                            "127.0.0.1",
+                            1,
+                            "local.target",
+                            "destination@example.test",
+                            "RUNNER_TEST_MISSING_KEY",
+                            "",
+                            "");
+            MailTargets.save(
+                    dir,
+                    List.of(
+                            new MailTarget(
+                                    profile,
+                                    "Mail",
+                                    "mail-test",
+                                    MailTarget.Route.INTERNAL,
+                                    source,
+                                    dest,
+                                    null,
+                                    4,
+                                    1,
+                                    0,
+                                    false)));
+            Files.writeString(
+                    dir.resolve("runner.json"),
+                    new Gson()
+                            .toJson(
+                                    Map.of(
+                                            "point",
+                                            "point-a",
+                                            "heartbeatSeconds",
+                                            2,
+                                            "staleSeconds",
+                                            10,
+                                            "webhookUrlEnvironment",
+                                            "ENDPOINT",
+                                            "webhookTokenEnvironment",
+                                            "TOKEN",
+                                            "schedules",
+                                            List.of(
+                                                    Map.of(
+                                                            "profile",
+                                                            profile,
+                                                            "intervalSeconds",
+                                                            120,
+                                                            "retentionDays",
+                                                            7,
+                                                            "failures",
+                                                            1)))));
+            var clock = new RunnerTest.SetClock(Instant.now());
+            var env =
+                    Map.of(
+                            "ENDPOINT",
+                            "https://localhost:" + webhook.getAddress().getPort() + "/alarm",
+                            "TOKEN",
+                            "secret-marker");
+            try (var runner = new ScheduledRunner(dir, clock, env::get)) {
+                runner.tick();
+                runner.drain();
+                runner.collect();
+                runner.drain();
+                runner.collect();
+            }
+            try (var runner = new ScheduledRunner(dir, clock, env::get)) {
+                runner.tick();
+                runner.drain();
+                runner.collect();
+                assertEquals(
+                        1,
+                        de.neitzel.stalwartadminfx.checks.CheckEngine.snapshot(
+                                        dir.resolve("runner/checks"))
+                                .size());
+            }
+            assertEquals(2, events.size());
+            assertEquals(keys.getFirst(), keys.getLast());
+            assertEquals(events.getFirst(), events.getLast());
+            assertTrue(events.getFirst().contains("ALARM"));
+            assertEquals(List.of("Bearer secret-marker", "Bearer secret-marker"), credentials);
+            for (var text :
+                    List.of(
+                            events.getFirst(),
+                            Files.readString(dir.resolve("runner/state.json")),
+                            Files.readString(dir.resolve("runner/checks/history.json")))) {
+                assertFalse(text.contains("secret-marker"));
+                assertFalse(text.contains("example.test"));
+                assertFalse(text.contains("MISSING_KEY"));
+            }
+        } finally {
+            webhook.stop(0);
+            SSLContext.setDefault(prior);
+        }
+    }
+}
