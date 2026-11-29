@@ -531,7 +531,11 @@ final class QueuePanel implements AutoCloseable {
                                                     || revision != generation
                                                     || owner != currentOwner()) return;
                                             pending = null;
-                                            if (failure != null) setStatus("queue.failed");
+                                            if (failure != null)
+                                                setStatus(
+                                                        ProfileSessions.accessDenied(failure)
+                                                                ? "queue.denied"
+                                                                : "queue.failed");
                                             else if (result.status()
                                                     == JmapReadResult.Status.COMPLETE)
                                                 complete.accept(result);

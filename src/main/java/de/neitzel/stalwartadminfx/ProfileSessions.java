@@ -88,6 +88,16 @@ final class ProfileSessions implements AutoCloseable {
         }
     }
 
+    /** A currently authenticated identity lacks permission for a requested server operation. */
+    static final class AccessDenied extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        /** Records authorization failure without retaining the response body or address. */
+        AccessDenied() {
+            super("Access denied");
+        }
+    }
+
     private final CredentialVault vault;
     private final Browser browser;
     private final Runnable changed;
@@ -249,7 +259,8 @@ final class ProfileSessions implements AutoCloseable {
 
     /**
      * Executes work for an authenticated identity and discards superseded completions. An HTTP 401
-     * ends the owning session.
+     * ends the owning session. HTTP 403 preserves the session and completes with {@link
+     * AccessDenied}.
      *
      * @param <T> decoded result type
      * @param owner verified snapshot used to start this operation
@@ -279,6 +290,7 @@ final class ProfileSessions implements AutoCloseable {
                             fail(a, true);
                             throw new CompletionException(new SignInRequired());
                         }
+                        if (accessDenied(error)) throw new CompletionException(new AccessDenied());
                         throw new CompletionException(new IOException("Session operation failed"));
                     }
                     return result;
@@ -414,12 +426,37 @@ final class ProfileSessions implements AutoCloseable {
      * @return whether user authentication is required again
      */
     private static boolean authenticationRejected(Throwable failure) {
-        while (failure instanceof CompletionException || failure instanceof ExecutionException)
-            failure = failure.getCause();
+        failure = cause(failure);
         return failure instanceof SignInRequired
                 || failure instanceof StalwartHttpException http && http.requiresSignIn()
                 || failure instanceof JmapHttpException jmap && jmap.status() == 401
                 || failure instanceof JmapRequestException problem && problem.status() == 401;
+    }
+
+    /**
+     * Detects an HTTP permission denial across JMAP, Stalwart HTTP and sanitized session reads.
+     *
+     * @param failure raw or asynchronously wrapped failure
+     * @return true for HTTP 403 or its session-safe representation
+     */
+    static boolean accessDenied(Throwable failure) {
+        var problem = cause(failure);
+        return problem instanceof AccessDenied
+                || problem instanceof StalwartHttpException http && http.status() == 403
+                || problem instanceof JmapHttpException http && http.status() == 403
+                || problem instanceof JmapRequestException http && http.status() == 403;
+    }
+
+    /**
+     * Unwraps Java asynchronous failures for status classification.
+     *
+     * @param failure throwable supplied by completion or execution
+     * @return underlying cause, or the original direct failure
+     */
+    private static Throwable cause(Throwable failure) {
+        while (failure instanceof CompletionException || failure instanceof ExecutionException)
+            failure = failure.getCause();
+        return failure;
     }
 
     /**

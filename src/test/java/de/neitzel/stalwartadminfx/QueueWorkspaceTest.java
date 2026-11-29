@@ -227,6 +227,7 @@ class QueueWorkspaceTest {
         try (var server = new ProfileSessionsTest.Server("sysQueuedMessageQuery")) {
             var fetched = new java.util.concurrent.CopyOnWriteArrayList<Integer>();
             var deny = new AtomicBoolean();
+            var httpStatus = new java.util.concurrent.atomic.AtomicInteger(200);
             var all = java.util.stream.IntStream.rangeClosed(1, 26).mapToObj(i -> "m" + i).toList();
             server.server.createContext(
                     "/api/account",
@@ -255,6 +256,14 @@ class QueueWorkspaceTest {
                         String method = call.get(0).getAsString();
                         var args = call.get(1).getAsJsonObject();
                         Object data;
+                        if (httpStatus.get() != 200) {
+                            try (exchange) {
+                                byte[] body = "private diagnostic".getBytes(StandardCharsets.UTF_8);
+                                exchange.sendResponseHeaders(httpStatus.get(), body.length);
+                                exchange.getResponseBody().write(body);
+                            }
+                            return;
+                        }
                         if (deny.get()) {
                             method = "error";
                             data = Map.of("type", "forbidden");
@@ -362,6 +371,23 @@ class QueueWorkspaceTest {
                                 ((Label) stage.getScene().lookup("#queueStatus"))
                                         .getText()
                                         .contains("Access denied"));
+                httpStatus.set(403);
+                fx.run(() -> ((Button) stage.getScene().lookup("#queueRefresh")).fire());
+                fx.await(
+                        "HTTP permission denied",
+                        () ->
+                                ((Label) stage.getScene().lookup("#queueStatus"))
+                                        .getText()
+                                        .contains("Access denied"));
+                assertNotNull(workspace.sessions().current());
+                httpStatus.set(503);
+                fx.run(() -> ((Button) stage.getScene().lookup("#queueRefresh")).fire());
+                fx.await(
+                        "HTTP service unavailable",
+                        () ->
+                                ((Label) stage.getScene().lookup("#queueStatus"))
+                                        .getText()
+                                        .contains("Queue read failed"));
             } finally {
                 fx.run(stage::hide);
             }

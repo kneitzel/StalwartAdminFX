@@ -70,7 +70,7 @@ Unter **Neues Profil** Name, Umgebung, Serveradresse und Anmeldeverfahren eintra
 
 ## Zustellqueue untersuchen
 
-**Warteschlange** öffnet eine lesende Ansicht für das angemeldete Serverprofil. Für die Nachrichtenliste benötigt das Konto `sysQueuedMessageQuery` und `sysQueuedMessageGet`, für einen bekannten Nachrichteneditor genügt `sysQueuedMessageGet`. Fehlende Rechte, eine leere Trefferliste und Verbindungsfehler erhalten eigene Meldungen.
+**Warteschlange** öffnet eine lesende Ansicht für das angemeldete Serverprofil. Für die Nachrichtenliste benötigt das Konto `sysQueuedMessageQuery` und `sysQueuedMessageGet`, für einen bekannten Nachrichteneditor genügt `sysQueuedMessageGet`. Lehnt der Server den Abruf mit HTTP 403 oder einem JMAP-Rechtefehler ab, zeigt die Ansicht die benötigten Rechte an. Die Sitzung bleibt angemeldet. Eine leere Trefferliste und ein vorübergehender Server- oder Verbindungsfehler erhalten eigene Meldungen.
 
 Die Suche sendet den eingegebenen Teil der Empfängeradresse an Stalwart. Die App liest die passenden Queue-IDs in Seiten und lädt die Nachrichten mit ihren Details jeweils für die aktuell angezeigten 25 IDs. **Vorherige Seite** und **Nächste Seite** wechseln die angezeigten Nachrichten. Die Wartezeit berechnet sich aus dem Erstellungszeitpunkt und dem Zeitpunkt der Anzeige. Wartezeit, Fehler und nächster Zustellversuch sind Anzeigefelder. Die Zeitangaben verwenden die lokale Systemzeitzone.
 
