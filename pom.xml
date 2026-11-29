@@ -101,6 +101,7 @@
                 <version>${maven.javadoc.plugin}</version>
                 <configuration>
                     <doclint>all</doclint>
+                    <show>package</show>
                     <failOnWarnings>true</failOnWarnings>
                     <detectJavaApiLink>false</detectJavaApiLink>
                 </configuration>
