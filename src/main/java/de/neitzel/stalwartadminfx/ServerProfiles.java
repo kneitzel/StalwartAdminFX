@@ -1,0 +1,74 @@
+package de.neitzel.stalwartadminfx;
+
+import com.google.gson.Gson;
+
+import java.io.IOException;
+import java.nio.file.*;
+import java.util.*;
+
+/** Persists profile metadata separately from editor layouts and credentials. */
+final class ServerProfiles {
+    private final Path file;
+    private final Gson json = new Gson();
+    private final Map<UUID, ServerProfile> profiles = new LinkedHashMap<>();
+
+    /**
+     * Reads and validates non-secret profile metadata before the workspace opens.
+     *
+     * @param directory workspace configuration directory
+     * @throws IOException if an existing profile catalog cannot be read or validated
+     */
+    ServerProfiles(Path directory) throws IOException {
+        file = directory.resolve("profiles.json");
+        try {
+            var values =
+                    Objects.requireNonNull(
+                            json.fromJson(Files.readString(file), ServerProfile[].class));
+            for (var value : values) {
+                if (profiles.putIfAbsent(value.id(), value) != null)
+                    throw new IllegalArgumentException();
+            }
+        } catch (NoSuchFileException empty) {
+            // A new workspace starts without profiles.
+        } catch (RuntimeException invalid) {
+            throw new IOException("Invalid profile catalog");
+        }
+    }
+
+    /**
+     * Obtains the current server profile catalog.
+     *
+     * @return immutable profiles in their display order
+     */
+    synchronized List<ServerProfile> all() {
+        return List.copyOf(profiles.values());
+    }
+
+    /**
+     * Replaces one profile only after its complete catalog has been written successfully.
+     *
+     * @param profile validated non-secret profile
+     * @throws IOException if the replacement cannot be saved
+     */
+    synchronized void save(ServerProfile profile) throws IOException {
+        var updated = new LinkedHashMap<>(profiles);
+        updated.put(profile.id(), profile);
+        Files.createDirectories(file.getParent());
+        var tmp = Files.createTempFile(file.getParent(), "profiles", ".tmp");
+        try {
+            Files.writeString(tmp, json.toJson(updated.values()));
+            try {
+                Files.move(
+                        tmp,
+                        file,
+                        StandardCopyOption.ATOMIC_MOVE,
+                        StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException unavailable) {
+                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+            }
+            profiles.put(profile.id(), profile);
+        } finally {
+            Files.deleteIfExists(tmp);
+        }
+    }
+}

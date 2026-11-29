@@ -63,6 +63,7 @@ final class Workspace {
     private final ExecutorService writes;
     private final Label status = new Label();
     private final DockingManager docking;
+    private final ProfileNavigation profiles;
     private String theme;
     private boolean preserveInvalidLayout;
 
@@ -100,7 +101,9 @@ final class Workspace {
         DockPane pane = FXMLLoader.load(Workspace.class.getResource("Workspace.fxml"));
         BorderPane shell = new BorderPane(pane);
         status.setPadding(new Insets(5, 12, 5, 12));
-        shell.setBottom(status);
+        profiles = new ProfileNavigation(files.profiles(), language, messages, writes, this::open);
+        shell.setBottom(new VBox(profiles, status));
+        status.managedProperty().bind(status.textProperty().isNotEmpty());
         stage.setTitle("StalwartAdminFX");
         stage.setScene(new Scene(shell, 1100, 720));
         themes.register(stage.getScene());
@@ -116,13 +119,14 @@ final class Workspace {
         docking = DockingManager.attach(stage, pane, options);
         shell.setTop(menus());
         stage.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN, event -> {
+            profiles.close();
             themes.close();
             writes.shutdown();
         });
 
         boolean restored = false;
         if (stored != null) {
-            var result = docking.restore(stored.layout(), id -> PANELS.contains(id.value())
+            var result = docking.restore(stored.layout(), id -> (PANELS.contains(id.value()) || ProfileNavigation.recognizes(id.value()))
                     ? new DockableResolution.Available(create(id.value())) : new DockableResolution.Missing());
             restored = result instanceof RestoreResult.Applied;
             if (restored) restoreFrame(stored.frame());
@@ -134,8 +138,14 @@ final class Workspace {
             docking.activate(new DockableId("domain-note"));
         }
         if (files.loadError() != null) status.setText(messages.text("load.error", files.loadError()));
-        if (status.getText().isEmpty()) status.textProperty().bind(messages.observable("offline"));
+
     }
+
+    /**
+     * Gives server-backed views the currently authorized profile and guarded read operations.
+     * @return workspace session owner
+     */
+    ProfileSessions sessions() { return profiles.sessions(); }
 
     /**
      * Provides placement and close operations for this workspace.
@@ -231,7 +241,7 @@ final class Workspace {
      */
     private void open(String name) {
         report(docking.open(new DockableId(name), () -> create(name),
-                DockTarget.area(WorkspaceFiles.NOTES.contains(name) ? "editors" : name)));
+                DockTarget.area(WorkspaceFiles.NOTES.contains(name) || ProfileNavigation.recognizes(name) ? "editors" : name)));
     }
 
     /**
@@ -259,6 +269,7 @@ final class Workspace {
      * @return newly prepared dockable
      */
     private Dockable create(String name) {
+        if (ProfileNavigation.recognizes(name)) return profiles.dockable(name);
         if (WorkspaceFiles.NOTES.contains(name)) return editor(name);
         Node content = switch (name) {
             case "explorer" -> explorer();
