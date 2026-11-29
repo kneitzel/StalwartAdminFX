@@ -64,6 +64,7 @@ final class Workspace {
     private final ExecutorService writes;
     private final Label status = new Label();
     private final DockingManager docking;
+    private final ProfileNavigation profiles;
     private String theme;
     private boolean preserveInvalidLayout;
 
@@ -87,6 +88,21 @@ final class Workspace {
      * @throws IOException if the bundled FXML layout cannot be loaded
      */
     Workspace(Stage stage, WorkspaceFiles files, Locale initialLanguage, ExecutorService writes) throws IOException {
+        this(stage, files, initialLanguage, writes, CredentialVault.system(), uri -> java.awt.Desktop.getDesktop().browse(uri));
+    }
+
+    /**
+     * Opens a workspace using the platform's credential store and browser launcher.
+     * @param stage main window
+     * @param files previously loaded workspace
+     * @param initialLanguage preferred initial display language
+     * @param writes serial workspace writer, closed with this workspace
+     * @param vault persistent credential store
+     * @param browser launcher for interactive OAuth authorization
+     * @throws IOException if the bundled FXML layout cannot be loaded
+     */
+    Workspace(Stage stage, WorkspaceFiles files, Locale initialLanguage, ExecutorService writes,
+              CredentialVault vault, ProfileSessions.Browser browser) throws IOException {
         this.writes = writes;
         this.files = files;
         checks = new CheckSession(files.directory());
@@ -102,7 +118,9 @@ final class Workspace {
         DockPane pane = FXMLLoader.load(Workspace.class.getResource("Workspace.fxml"));
         BorderPane shell = new BorderPane(pane);
         status.setPadding(new Insets(5, 12, 5, 12));
-        shell.setBottom(status);
+        profiles = new ProfileNavigation(files.profiles(), language, messages, writes, this::open, vault, browser);
+        shell.setBottom(new VBox(profiles, status));
+        status.managedProperty().bind(status.textProperty().isNotEmpty());
         stage.setTitle("StalwartAdminFX");
         stage.setScene(new Scene(shell, 1100, 720));
         themes.register(stage.getScene());
@@ -120,6 +138,7 @@ final class Workspace {
         docking = DockingManager.attach(stage, pane, options);
         shell.setTop(menus());
         stage.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN, event -> {
+            profiles.close();
             themes.close();
             checks.close();
             writes.shutdown();
@@ -127,7 +146,7 @@ final class Workspace {
 
         boolean restored = false;
         if (stored != null) {
-            var result = docking.restore(stored.layout(), id -> PANELS.contains(id.value())
+            var result = docking.restore(stored.layout(), id -> (PANELS.contains(id.value()) || ProfileNavigation.recognizes(id.value()))
                     ? new DockableResolution.Available(create(id.value())) : new DockableResolution.Missing());
             restored = result instanceof RestoreResult.Applied;
             if (restored) restoreFrame(stored.frame());
@@ -139,8 +158,14 @@ final class Workspace {
             docking.activate(new DockableId("domain-note"));
         }
         if (files.loadError() != null) status.setText(messages.text("load.error", files.loadError()));
-        if (status.getText().isEmpty()) status.textProperty().bind(messages.observable("offline"));
+
     }
+
+    /**
+     * Gives server-backed views the currently authorized profile and guarded read operations.
+     * @return workspace session owner
+     */
+    ProfileSessions sessions() { return profiles.sessions(); }
 
     /**
      * Provides placement and close operations for this workspace.
@@ -236,7 +261,7 @@ final class Workspace {
      */
     private void open(String name) {
         report(docking.open(new DockableId(name), () -> create(name),
-                DockTarget.area(WorkspaceFiles.NOTES.contains(name) ? "editors" : name)));
+                DockTarget.area(WorkspaceFiles.NOTES.contains(name) || ProfileNavigation.recognizes(name) ? "editors" : name)));
     }
 
     /**
@@ -264,6 +289,7 @@ final class Workspace {
      * @return newly prepared dockable
      */
     private Dockable create(String name) {
+        if (ProfileNavigation.recognizes(name)) return profiles.dockable(name);
         if (WorkspaceFiles.NOTES.contains(name)) return editor(name);
         Node content = switch (name) {
             case "explorer" -> explorer();

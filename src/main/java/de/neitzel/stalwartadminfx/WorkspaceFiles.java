@@ -25,10 +25,16 @@ final class WorkspaceFiles {
      */
     record Saved(LayoutSnapshot layout, Rectangle2D frame, String language, String theme) { }
 
+    /** Gives the workspace its validated profile catalog.
+     * @return catalog, or null if its metadata is unreadable
+     */
+    ServerProfiles profiles() { return profiles; }
+
     static final List<String> NOTES = List.of("domain-note", "queue-note");
     private final Path directory;
     private final Gson json = WorkspaceJson.create();
     private final Map<String, String> notes = new ConcurrentHashMap<>();
+    private ServerProfiles profiles;
     private Saved saved;
     private String loadError;
 
@@ -38,6 +44,8 @@ final class WorkspaceFiles {
      */
     WorkspaceFiles(Path directory) {
         this.directory = directory.toAbsolutePath();
+        try { profiles = new ServerProfiles(this.directory); }
+        catch (IOException unavailable) { /* The profile toolbar reports an unreadable catalog. */ }
         try {
             String content = read("layout.json");
             if (content != null) {

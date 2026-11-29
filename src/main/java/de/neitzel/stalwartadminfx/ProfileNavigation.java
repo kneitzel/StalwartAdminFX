@@ -1,0 +1,390 @@
+package de.neitzel.stalwartadminfx;
+
+import de.neitzel.fx.docking.Dockable;
+import de.neitzel.fx.docking.DockableId;
+import de.neitzel.fx.i18n.Localizer;
+import de.neitzel.fx.i18n.Messages;
+
+import javafx.application.Platform;
+import javafx.beans.binding.Bindings;
+import javafx.beans.property.SimpleObjectProperty;
+import javafx.geometry.Insets;
+import javafx.scene.control.*;
+import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.VBox;
+
+import java.util.concurrent.Executor;
+import java.util.function.Consumer;
+import java.util.regex.Pattern;
+
+/**
+ * Shows the selected server, manages interactive authentication and resolves session-bound areas.
+ */
+final class ProfileNavigation extends VBox implements AutoCloseable {
+    /** Server areas available with independent effective permissions. */
+    enum Area {
+        /** Area for effective directory permissions. */
+        DIRECTORY("openDirectory", "sysDomainQuery"),
+        /** Area for queue inspection available independently of directory access. */
+        QUEUE("openQueue", "sysQueuedMessageQuery");
+
+        /** Localized command identifier. */
+        final String key;
+
+        /** Required Stalwart query permission. */
+        final String permission;
+
+        /**
+         * Associates a localized command with its effective Stalwart query permission.
+         *
+         * @param key command and message ID
+         * @param permission server permission
+         */
+        Area(String key, String permission) {
+            this.key = key;
+            this.permission = permission;
+        }
+    }
+
+    private static final Pattern AREA_ID =
+            Pattern.compile(
+                    "server-(?:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}-){3}(?:DIRECTORY|QUEUE)");
+    private final ServerProfiles catalog;
+    private final Messages messages;
+    private final Localizer language;
+    private final Executor writes;
+    private final ProfileSessions sessions;
+    private final SimpleObjectProperty<ProfileSessions.Context> context =
+            new SimpleObjectProperty<>();
+    private final ComboBox<ServerProfile> profiles = new ComboBox<>();
+    private final PasswordField key = new PasswordField();
+    private final CheckBox remember = new CheckBox();
+    private final Button connect;
+    private final Button logout;
+    private final Button refresh;
+    private final Button edit;
+    private final Label connection = new Label();
+    private String statusKey = "profile.offline";
+    private boolean connecting;
+    private boolean closed;
+    private long revision;
+
+    /**
+     * Builds the main-window profile controls and their localized commands.
+     *
+     * @param catalog loaded server catalog, or null if its file is unreadable
+     * @param language application language
+     * @param messages workbench translation bundle
+     * @param writes serial background writer
+     * @param open opens or activates a scoped dockable ID on the FX thread
+     * @param vault operating system storage for opted-in credentials
+     * @param browser launcher for interactive sign-in
+     */
+    ProfileNavigation(
+            ServerProfiles catalog,
+            Localizer language,
+            Messages messages,
+            Executor writes,
+            Consumer<String> open,
+            CredentialVault vault,
+            ProfileSessions.Browser browser) {
+        this.catalog = catalog;
+        this.messages = messages;
+        this.language = language;
+        this.writes = writes;
+        sessions = new ProfileSessions(vault, browser, this::sessionChanged);
+        profiles.setId("serverProfiles");
+        profiles.accessibleTextProperty().bind(messages.observable("profile.choose"));
+        profiles.promptTextProperty().bind(messages.observable("profile.choose"));
+        profiles.setPrefWidth(155);
+        key.setId("profileKey");
+        key.setPrefColumnCount(12);
+        key.promptTextProperty().bind(messages.observable("profile.key"));
+        key.accessibleTextProperty().bind(messages.observable("profile.key"));
+        remember.setId("rememberCredential");
+        remember.textProperty().bind(messages.observable("profile.remember"));
+        Button add = button("profileAdd", () -> editProfile(null));
+        add.setDisable(catalog == null);
+        edit = button("profileEdit", () -> editProfile(profiles.getValue()));
+        connect = button("profileConnect", this::connect);
+        key.setOnAction(event -> connect.fire());
+        logout =
+                button(
+                        "profileLogout",
+                        () -> {
+                            revision++;
+                            connecting = false;
+                            statusKey = "profile.offline";
+                            sessions.logout();
+                        });
+        refresh =
+                button(
+                        "profileRefresh",
+                        () -> {
+                            var owner = sessions.current();
+                            sessions.refreshAccess(owner)
+                                    .whenComplete(
+                                            (ignored, failure) ->
+                                                    Platform.runLater(
+                                                            () -> {
+                                                                if (!closed
+                                                                        && owner
+                                                                                == sessions
+                                                                                        .current()
+                                                                        && failure != null) {
+                                                                    statusKey =
+                                                                            "profile.refreshError";
+                                                                    render();
+                                                                }
+                                                            }));
+                        });
+        var commands =
+                new FlowPane(8, 4, profiles, add, edit, key, remember, connect, logout, refresh);
+        for (Area area : Area.values()) {
+            var button =
+                    button(
+                            area.key,
+                            () -> {
+                                var active = sessions.current();
+                                if (active != null && active.allows(area.permission))
+                                    open.accept(id(active, area));
+                            });
+            button.disableProperty()
+                    .bind(
+                            Bindings.createBooleanBinding(
+                                    () ->
+                                            context.get() == null
+                                                    || !context.get().allows(area.permission),
+                                    context));
+            commands.getChildren().add(button);
+        }
+        connection.setId("connectionStatus");
+        connection.setWrapText(true);
+        setSpacing(3);
+        setPadding(new Insets(4, 12, 4, 12));
+        getChildren().addAll(commands, connection);
+        profiles.valueProperty()
+                .addListener(
+                        (observable, previous, next) -> {
+                            revision++;
+                            connecting = false;
+                            statusKey = "profile.offline";
+                            key.clear();
+                            remember.setSelected(false);
+                            sessions.logout();
+                        });
+        language.localeProperty().addListener((observable, previous, next) -> render());
+        if (catalog != null) {
+            profiles.getItems().setAll(catalog.all());
+            profiles.getSelectionModel().selectFirst();
+        }
+        render();
+    }
+
+    /**
+     * Creates a localized, keyboard-accessible command.
+     *
+     * @param id translation key and control ID
+     * @param action FX action
+     * @return configured button
+     */
+    private Button button(String id, Runnable action) {
+        Button result = new Button();
+        result.setId(id);
+        result.textProperty().bind(messages.observable(id));
+        result.setOnAction(event -> action.run());
+        return result;
+    }
+
+    /** Captures credentials from the field and publishes only the current sign-in attempt. */
+    private void connect() {
+        var profile = profiles.getValue();
+        if (profile == null || connecting) return;
+        long generation = ++revision;
+        connecting = true;
+        statusKey = "profile.connecting";
+        String value = profile.method() == ServerProfile.Method.API_KEY ? key.getText() : null;
+        key.clear();
+        boolean keep = remember.isSelected();
+        sessions.connect(profile, value, keep)
+                .whenComplete(
+                        (active, failure) ->
+                                Platform.runLater(
+                                        () -> {
+                                            if (closed || generation != revision) return;
+                                            connecting = false;
+                                            statusKey =
+                                                    failure != null
+                                                            ? "profile.failed"
+                                                            : keep && !active.remembered()
+                                                                    ? "profile.temporary"
+                                                                    : "profile.online";
+                                            render();
+                                        }));
+        render();
+    }
+
+    /**
+     * Erases identity-bound UI immediately on the FX thread, including after a server-side expiry.
+     */
+    private void sessionChanged() {
+        Runnable update =
+                () -> {
+                    if (closed) return;
+                    if (context.get() != null
+                            && sessions.current() == null
+                            && !connecting
+                            && !"profile.offline".equals(statusKey)) {
+                        statusKey = "profile.expired";
+                    }
+                    render();
+                };
+        if (Platform.isFxApplicationThread()) update.run();
+        else Platform.runLater(update);
+    }
+
+    /**
+     * Updates visible profile, account and connection state from the current session generation.
+     */
+    private void render() {
+        var active = sessions.current();
+        context.set(active);
+        var selected = profiles.getValue();
+        edit.setDisable(selected == null);
+        refresh.setDisable(active == null);
+        connect.setDisable(selected == null || connecting);
+        logout.setDisable(active == null && !connecting);
+        boolean api = selected != null && selected.method() == ServerProfile.Method.API_KEY;
+        key.setVisible(api);
+        key.setManaged(api);
+        key.setDisable(connecting);
+        String status = messages.text(catalog == null ? "profile.catalogError" : statusKey);
+        connection.setText(
+                selected == null
+                        ? status
+                        : selected
+                                + " · "
+                                + (active == null
+                                        ? ""
+                                        : active.session().username()
+                                                + " ("
+                                                + active.accountId()
+                                                + ") · ")
+                                + status);
+    }
+
+    /**
+     * Opens metadata editing, then commits the result on the serial workspace writer.
+     *
+     * @param before previous settings or null to create a new server profile
+     */
+    private void editProfile(ServerProfile before) {
+        var chosen = ProfileEditor.show(getScene().getWindow(), messages, before);
+        chosen.ifPresent(
+                profile -> {
+                    writes.execute(
+                            () -> {
+                                try {
+                                    catalog.save(profile);
+                                    Platform.runLater(
+                                            () -> {
+                                                if (closed) return;
+                                                profiles.getItems().setAll(catalog.all());
+                                                profiles.getSelectionModel().select(profile);
+                                            });
+                                } catch (Exception failed) {
+                                    Platform.runLater(
+                                            () -> {
+                                                if (!closed) {
+                                                    statusKey = "profile.saveError";
+                                                    render();
+                                                }
+                                            });
+                                }
+                            });
+                });
+    }
+
+    /**
+     * Validates persisted IDs before admitting them to the layout resolver.
+     *
+     * @param id persisted layout ID
+     * @return whether the ID identifies a supported server area
+     */
+    static boolean recognizes(String id) {
+        return AREA_ID.matcher(id).matches();
+    }
+
+    /**
+     * Builds a non-secret stable identifier for an authenticated namespace.
+     *
+     * @param owner verified management account
+     * @param area authorized area
+     * @return stable layout ID
+     */
+    private static String id(ProfileSessions.Context owner, Area area) {
+        return "server-" + owner.namespace() + "-" + area.name();
+    }
+
+    /**
+     * Restores a neutral tab whose content depends on the currently authorized identity.
+     *
+     * @param id validated area ID
+     * @return dockable that relinquishes its binding when discarded or closed
+     */
+    Dockable dockable(String id) {
+        var area = Area.valueOf(id.substring(id.lastIndexOf('-') + 1));
+        var details = new Label();
+        details.setId("areaAccess");
+        details.setPadding(new Insets(12));
+        details.setWrapText(true);
+        var text =
+                Bindings.createStringBinding(
+                        () -> {
+                            var active = context.get();
+                            if (active == null
+                                    || !id(active, area).equals(id)
+                                    || !active.allows(area.permission))
+                                return messages.text("profile.locked");
+                            return messages.text(
+                                    "profile.access",
+                                    active.profile().name(),
+                                    active.session().username(),
+                                    active.accountId(),
+                                    active.info().edition(),
+                                    area.permission,
+                                    active.schema().hash());
+                        },
+                        context,
+                        language.localeProperty());
+        details.textProperty().bind(text);
+        var result = new Dockable(new DockableId(id), new VBox(details));
+        result.titleProperty().bind(messages.observable(area.key));
+        Runnable release =
+                () -> {
+                    details.textProperty().unbind();
+                    result.titleProperty().unbind();
+                    text.dispose();
+                };
+        result.setOnClosed(release);
+        result.setOnDiscarded(release);
+        return result;
+    }
+
+    /**
+     * Supplies the session owner for identity-bound operations in other workbench tools.
+     *
+     * @return manager for the current workbench
+     */
+    ProfileSessions sessions() {
+        return sessions;
+    }
+
+    /** Cancels outstanding authentication and closes all session resources. */
+    @Override
+    public void close() {
+        closed = true;
+        sessions.close();
+        context.set(null);
+    }
+}

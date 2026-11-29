@@ -1,0 +1,570 @@
+package de.neitzel.stalwartadminfx;
+
+import de.neitzel.net.jmap.*;
+import de.neitzel.net.stalwart.http.*;
+
+import java.io.IOException;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.Function;
+
+/**
+ * Owns one login generation. Only its authenticated identity can publish results to workspace
+ * views.
+ */
+final class ProfileSessions implements AutoCloseable {
+    /** Opens the platform browser for interactive Stalwart authorization. */
+    @FunctionalInterface
+    interface Browser {
+        /**
+         * Launches interactive authorization in the default browser.
+         *
+         * @param target public authorization URL
+         * @throws Exception if the platform cannot open the URL
+         */
+        void open(URI target) throws Exception;
+    }
+
+    /**
+     * Immutable account context for session-bound management operations.
+     *
+     * @param profile origin and configured login method
+     * @param session discovered JMAP session associated with the credential
+     * @param accountId selected management account ID
+     * @param info effective permissions and edition
+     * @param schema digest-verified server schema
+     * @param scopes known OAuth scopes, empty for API keys
+     * @param client authenticated transport owned by this generation
+     * @param remembered whether a reusable credential was stored in the OS keyring
+     */
+    record Context(
+            ServerProfile profile,
+            JmapSession session,
+            String accountId,
+            StalwartAccountInfo info,
+            StalwartSchema schema,
+            Optional<Set<String>> scopes,
+            JmapClient client,
+            boolean remembered) {
+        /**
+         * Checks account capability, effective permission and OAuth grant.
+         *
+         * @param permission required Stalwart permission
+         * @return whether the authenticated identity can read the area
+         */
+        boolean allows(String permission) {
+            return StalwartAccessDecision.forRead(
+                            session.accounts().get(accountId), scopes, info, permission)
+                    == StalwartAccessDecision.AVAILABLE;
+        }
+
+        /**
+         * Identifies the profile and authenticated account for persistent UI state.
+         *
+         * @return non-secret namespace distinguishing servers, identities and management accounts
+         */
+        String namespace() {
+            return profile.secretId()
+                    + "-"
+                    + UUID.nameUUIDFromBytes(
+                            (session.username() + "\u0000" + accountId)
+                                    .getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    /**
+     * Distinguishes a sign-in requirement from transient network failure without exposing server
+     * bodies.
+     */
+    static final class SignInRequired extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        /** Creates a credential rejection with a diagnostic safe for local logs. */
+        SignInRequired() {
+            super("Sign-in required");
+        }
+    }
+
+    private final CredentialVault vault;
+    private final Browser browser;
+    private final Runnable changed;
+    private final ScheduledExecutorService expiry =
+            Executors.newScheduledThreadPool(2, Thread.ofPlatform().daemon().factory());
+    private Attempt active;
+    private Context current;
+    private boolean closed;
+
+    /**
+     * Creates a session manager without opening a server connection.
+     *
+     * @param vault operating-system credential storage or an unavailable fallback
+     * @param browser system browser launcher
+     * @param changed listener notified on the calling thread when the session changes
+     */
+    ProfileSessions(CredentialVault vault, Browser browser, Runnable changed) {
+        this.vault = vault;
+        this.browser = browser;
+        this.changed = changed;
+    }
+
+    /**
+     * Obtains the currently authenticated session snapshot.
+     *
+     * @return current snapshot, or null while signed out or changing identity
+     */
+    synchronized Context current() {
+        return current;
+    }
+
+    /**
+     * Replaces ongoing authentication and verifies discovery, permissions and schema
+     * asynchronously.
+     *
+     * @param profile destination and public registration settings
+     * @param supplied API key for the current attempt, or null for stored credentials or browser
+     *     sign-in
+     * @param remember whether to read and persist reusable credentials in the OS keyring
+     * @return a verified context, or a failure safe to display without server response bodies
+     */
+    CompletableFuture<Context> connect(ServerProfile profile, String supplied, boolean remember) {
+        Attempt next = new Attempt(profile, remember);
+        synchronized (this) {
+            if (closed) {
+                next.close();
+                return CompletableFuture.failedFuture(new CancellationException());
+            }
+            invalidate();
+            active = next;
+        }
+        changed.run();
+        return CompletableFuture.supplyAsync(
+                () -> {
+                    try {
+                        boolean apiKey = profile.method() == ServerProfile.Method.API_KEY;
+                        String credential = apiKey ? supplied : null;
+                        if (remember && (credential == null || credential.isBlank()))
+                            credential = readVault(profile.secretId());
+                        boolean retained = false;
+                        if (apiKey) {
+                            if (credential == null || credential.isBlank())
+                                throw new SignInRequired();
+                            next.bearer = credential;
+                        } else {
+                            if (credential == null || credential.isBlank()) {
+                                next.applyTokens(login(next), null);
+                            } else {
+                                next.applyTokens(
+                                        next.http.refresh(profile.clientId(), credential).join(),
+                                        credential);
+                            }
+                            if (remember && next.refreshToken != null) {
+                                retained = saveVault(next, next.refreshToken);
+                            }
+                        }
+                        JmapSession session = next.client.discover().join();
+                        var info = next.http.account().join();
+                        var schema = next.http.schema().join();
+                        String id =
+                                session.primaryAccounts().get(StalwartAccessDecision.CAPABILITY);
+                        if (id == null || !session.accounts().containsKey(id)) {
+                            if (next.scopes.isPresent()
+                                    && !next.scopes.get().contains(StalwartAccess.FULL_SCOPE)) {
+                                throw new IOException("Insufficient scope");
+                            }
+                            throw new IOException("Missing management account");
+                        }
+                        requireActive(next);
+                        if (remember && apiKey) retained = saveVault(next, credential);
+                        synchronized (this) {
+                            requireActive(next);
+                            current =
+                                    new Context(
+                                            profile,
+                                            session,
+                                            id,
+                                            info,
+                                            schema,
+                                            next.scopes,
+                                            next.client,
+                                            retained);
+                            if (next.expiresAt != null) schedule(next);
+                            next.health =
+                                    expiry.scheduleWithFixedDelay(
+                                            () -> {
+                                                Context snapshot = current();
+                                                if (snapshot != null
+                                                        && snapshot.client() == next.client) {
+                                                    refreshAccess(snapshot)
+                                                            .exceptionally(error -> null)
+                                                            .join();
+                                                }
+                                            },
+                                            60,
+                                            60,
+                                            TimeUnit.SECONDS);
+                            changed.run();
+                            return current;
+                        }
+                    } catch (Exception | LinkageError failure) {
+                        boolean rejected = authenticationRejected(failure);
+                        fail(next, rejected);
+                        if (rejected) throw new CompletionException(new SignInRequired());
+                        if (failure instanceof CancellationException cancel) throw cancel;
+                        throw new CompletionException(
+                                new IOException("Unable to open profile session"));
+                    }
+                },
+                Thread::startVirtualThread);
+    }
+
+    /**
+     * Obtains authorization using one loopback callback bound to this attempt.
+     *
+     * @param attempt active browser sign-in
+     * @return access token and optional refresh token from the server
+     * @throws Exception when callback setup, browser launch, authorization or exchange fails
+     */
+    private StalwartTokens login(Attempt attempt) throws Exception {
+        var profile = attempt.profile;
+        try (var pending =
+                new BrowserLogin(profile.origin(), profile.clientId(), Duration.ofMinutes(3))) {
+            synchronized (this) {
+                requireActive(attempt);
+                attempt.callback = pending;
+            }
+            browser.open(pending.authorizationUri());
+            var grant = pending.result().join();
+            requireActive(attempt);
+            return attempt.http
+                    .exchangeCode(
+                            profile.clientId(), grant.redirectUri(), grant.code(), grant.verifier())
+                    .join();
+        } finally {
+            attempt.callback = null;
+        }
+    }
+
+    /**
+     * Executes work for an authenticated identity and discards superseded completions. An HTTP 401
+     * ends the owning session.
+     *
+     * @param <T> decoded result type
+     * @param owner verified snapshot used to start this operation
+     * @param operation function issuing the asynchronous operation
+     * @return future with the current result or a sanitized failure
+     */
+    <T> CompletableFuture<T> read(
+            Context owner, Function<Context, CompletableFuture<T>> operation) {
+        Attempt a;
+        synchronized (this) {
+            if (owner == null || owner != current)
+                return CompletableFuture.failedFuture(new CancellationException());
+            a = active;
+        }
+        CompletableFuture<T> request;
+        try {
+            request = operation.apply(owner);
+        } catch (RuntimeException failure) {
+            request = CompletableFuture.failedFuture(failure);
+        }
+        return request.handle(
+                (result, error) -> {
+                    requireActive(a);
+                    if (owner != current()) throw new CancellationException();
+                    if (error != null) {
+                        if (authenticationRejected(error)) {
+                            fail(a, true);
+                            throw new CompletionException(new SignInRequired());
+                        }
+                        throw new CompletionException(new IOException("Session operation failed"));
+                    }
+                    return result;
+                });
+    }
+
+    /**
+     * Re-reads effective permissions and invalidates session views if the token has expired.
+     *
+     * @param owner context to revalidate
+     * @return completion after permissions have been published or the server rejected the session
+     */
+    CompletableFuture<Void> refreshAccess(Context owner) {
+        Attempt attempt;
+        synchronized (this) {
+            if (owner == null || owner != current)
+                return CompletableFuture.failedFuture(new CancellationException());
+            attempt = active;
+        }
+        return read(owner, ignored -> attempt.http.account())
+                .thenAccept(
+                        info -> {
+                            synchronized (this) {
+                                if (owner != current) throw new CancellationException();
+                                if (owner.info().equals(info)) return;
+                                current =
+                                        new Context(
+                                                owner.profile(),
+                                                owner.session(),
+                                                owner.accountId(),
+                                                info,
+                                                owner.schema(),
+                                                owner.scopes(),
+                                                owner.client(),
+                                                owner.remembered());
+                            }
+                            changed.run();
+                        });
+    }
+
+    /** Invalidates the active identity before closing HTTP exchanges and loopback callbacks. */
+    synchronized void logout() {
+        invalidate();
+        changed.run();
+    }
+
+    /**
+     * Checks that a pending asynchronous operation still owns the active generation.
+     *
+     * @param attempt captured connection attempt
+     * @throws CancellationException if another login or logout superseded it
+     */
+    private synchronized void requireActive(Attempt attempt) {
+        if (active != attempt) throw new CancellationException();
+    }
+
+    /** Detaches the current snapshot and releases only the previous generation’s resources. */
+    private synchronized void invalidate() {
+        Attempt previous = active;
+        active = null;
+        current = null;
+        if (previous != null) previous.close();
+    }
+
+    /**
+     * Ends a failed generation and removes an explicitly used, revoked OAuth credential.
+     *
+     * @param attempt connection reporting failure
+     * @param rejected whether the server rejected the credential
+     */
+    private void fail(Attempt attempt, boolean rejected) {
+        synchronized (this) {
+            if (active != attempt) return;
+            invalidate();
+        }
+        changed.run();
+        if (rejected
+                && attempt.usesKeyring
+                && attempt.profile.method() == ServerProfile.Method.OAUTH) {
+            synchronized (vault) {
+                synchronized (this) {
+                    if (active != null
+                            && active.profile.secretId().equals(attempt.profile.secretId())) return;
+                }
+                try {
+                    vault.remove(attempt.profile.secretId());
+                } catch (Exception | LinkageError unavailable) {
+                    /* session-only */
+                }
+            }
+        }
+    }
+
+    /**
+     * Reads reusable credentials for an explicitly opted-in profile.
+     *
+     * @param id credential namespace
+     * @return stored secret, or null if absent or if the OS keyring is unavailable
+     */
+    private String readVault(String id) {
+        synchronized (vault) {
+            try {
+                return vault.read(id);
+            } catch (Exception | LinkageError unavailable) {
+                return null;
+            }
+        }
+    }
+
+    /**
+     * Persists a reusable credential after checking its owning generation.
+     *
+     * @param attempt active connection requesting storage
+     * @param value API key or rotated refresh token
+     * @return whether storage succeeded
+     */
+    private boolean saveVault(Attempt attempt, String value) {
+        synchronized (vault) {
+            requireActive(attempt);
+            try {
+                vault.save(attempt.profile.secretId(), value);
+                return true;
+            } catch (Exception | LinkageError unavailable) {
+                return false;
+            }
+        }
+    }
+
+    /**
+     * Recognizes authentication failures from both the Stalwart HTTP and JMAP adapters.
+     *
+     * @param failure asynchronous operation failure
+     * @return whether user authentication is required again
+     */
+    private static boolean authenticationRejected(Throwable failure) {
+        while (failure instanceof CompletionException || failure instanceof ExecutionException)
+            failure = failure.getCause();
+        return failure instanceof SignInRequired
+                || failure instanceof StalwartHttpException http && http.requiresSignIn()
+                || failure instanceof JmapHttpException jmap && jmap.status() == 401
+                || failure instanceof JmapRequestException problem && problem.status() == 401;
+    }
+
+    /**
+     * Schedules early OAuth refresh or expiry of a bearer without a refresh token.
+     *
+     * @param a generation holding the token
+     */
+    private synchronized void schedule(Attempt a) {
+        requireActive(a);
+        long remaining =
+                Math.max(1, Duration.between(java.time.Instant.now(), a.expiresAt).toMillis());
+        if (a.deadline != null) a.deadline.cancel(false);
+        var expected = a.expiresAt;
+        a.deadline =
+                expiry.schedule(
+                        () -> {
+                            synchronized (this) {
+                                if (active != a || !a.expiresAt.equals(expected)) return;
+                                invalidate();
+                            }
+                            changed.run();
+                        },
+                        remaining,
+                        TimeUnit.MILLISECONDS);
+        if (a.refreshToken == null) return;
+        long delay = Math.max(1, remaining - Math.min(30000, remaining / 5));
+        a.timer =
+                expiry.schedule(
+                        () -> Thread.startVirtualThread(() -> renew(a)),
+                        delay,
+                        TimeUnit.MILLISECONDS);
+    }
+
+    /**
+     * Rotates tokens for the current generation or ends its session on expiry.
+     *
+     * @param a generation associated with the scheduled task
+     */
+    private void renew(Attempt a) {
+        try {
+            requireActive(a);
+            if (a.refreshToken == null) {
+                fail(a, true);
+                return;
+            }
+            var tokens = a.http.refresh(a.profile.clientId(), a.refreshToken).join();
+            requireActive(a);
+            a.applyTokens(tokens, a.refreshToken);
+            Context owner = current();
+            if (owner != null && owner.remembered()) saveVault(a, a.refreshToken);
+            if (owner == null || !owner.scopes().equals(a.scopes)) {
+                fail(a, false);
+                return;
+            }
+            refreshAccess(owner).join();
+            schedule(a);
+        } catch (RuntimeException failure) {
+            fail(a, authenticationRejected(failure));
+        }
+    }
+
+    /** Shuts down the current generation and its expiry timer. */
+    @Override
+    public synchronized void close() {
+        closed = true;
+        invalidate();
+        expiry.shutdownNow();
+    }
+
+    /** HTTP resources and transient secrets of exactly one connection attempt. */
+    private static final class Attempt implements AutoCloseable {
+        final ServerProfile profile;
+        final boolean usesKeyring;
+        final StalwartAccess http;
+        final JmapClient client;
+        volatile String bearer;
+        volatile String refreshToken;
+        volatile Optional<Set<String>> scopes = Optional.empty();
+        volatile java.time.Instant expiresAt;
+        volatile BrowserLogin callback;
+        ScheduledFuture<?> timer;
+        ScheduledFuture<?> deadline;
+        ScheduledFuture<?> health;
+
+        /**
+         * Creates origin-scoped HTTP clients with credentials held by this attempt.
+         *
+         * @param profile selected connection settings
+         * @param usesKeyring whether this attempt may access persisted credentials
+         */
+        Attempt(ServerProfile profile, boolean usesKeyring) {
+            this.usesKeyring = usesKeyring;
+            this.profile = profile;
+            var timeout = Duration.ofSeconds(15);
+            http = new StalwartAccess(profile.origin(), timeout, this::authorization);
+            client =
+                    new JmapClient(
+                            profile.origin(),
+                            timeout,
+                            Map.of(profile.origin(), this::authorization));
+        }
+
+        /**
+         * Provides the bearer header only to transports configured for this origin.
+         *
+         * @return authorization header, or null after release
+         */
+        String authorization() {
+            String value = bearer;
+            return value == null ? null : "Bearer " + value;
+        }
+
+        /**
+         * Stores the current access grant in memory and retains a refresh token across non-rotating
+         * responses.
+         *
+         * @param tokens newly issued grant
+         * @param previous preceding refresh token, or null after initial interactive authorization
+         */
+        void applyTokens(StalwartTokens tokens, String previous) {
+            bearer = tokens.accessToken();
+            String rotated = tokens.refreshToken();
+            refreshToken = rotated == null || rotated.isBlank() ? previous : rotated;
+            scopes = Optional.of(tokens.scopes());
+            expiresAt = java.time.Instant.now().plusSeconds(tokens.expiresIn());
+        }
+
+        /**
+         * Clears transient credentials, cancels scheduled work and releases the callback and
+         * transports.
+         */
+        @Override
+        public void close() {
+            bearer = null;
+            refreshToken = null;
+            if (timer != null) timer.cancel(false);
+            if (deadline != null) deadline.cancel(false);
+            if (health != null) health.cancel(false);
+            BrowserLogin pending = callback;
+            if (pending != null) Thread.startVirtualThread(pending::close);
+            Thread.startVirtualThread(
+                    () -> {
+                        http.close();
+                        client.close();
+                    });
+        }
+    }
+}
