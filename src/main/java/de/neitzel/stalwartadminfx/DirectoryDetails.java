@@ -1,0 +1,146 @@
+package de.neitzel.stalwartadminfx;
+
+import javafx.geometry.Insets;
+import javafx.scene.control.*;
+import javafx.scene.input.KeyCode;
+import javafx.scene.layout.*;
+
+/** Virtualized directory inspector and editor with keyboard-accessible relationship navigation. */
+final class DirectoryDetails extends VBox {
+    private final DirectoryWorkspace model;
+    private final Label title = new Label(), status = new Label();
+    private final ListView<DirectoryIndex.Detail> items = new ListView<>();
+    private final Button follow = new Button();
+    private DirectoryLoad.State state;
+    private DirectoryIndex.Row row;
+
+    /**
+     * Creates an inspector or editor for the currently authenticated directory.
+     *
+     * @param model active session and navigation owner
+     */
+    DirectoryDetails(DirectoryWorkspace model) {
+        this.model = model;
+        setSpacing(6);
+        setPadding(new Insets(8));
+        title.setId("directoryTitle");
+        status.setWrapText(true);
+        items.setId("directoryDetails");
+        follow.setId("directoryFollow");
+        items.setCellFactory(
+                view ->
+                        new ListCell<>() {
+                            @Override
+                            protected void updateItem(DirectoryIndex.Detail detail, boolean empty) {
+                                super.updateItem(detail, empty);
+                                setText(
+                                        empty || detail == null
+                                                ? null
+                                                : model.text(detail.label())
+                                                        + " · "
+                                                        + model.value(detail)
+                                                        + (detail.target() == null ? "" : "  ↗"));
+                            }
+                        });
+        follow.disableProperty()
+                .bind(
+                        items.getSelectionModel()
+                                .selectedItemProperty()
+                                .map(v -> v.target() == null)
+                                .orElse(true));
+        follow.setOnAction(e -> navigate());
+        items.setOnKeyPressed(
+                e -> {
+                    if (e.getCode() == KeyCode.ENTER) {
+                        navigate();
+                        e.consume();
+                    }
+                });
+        items.setOnMouseClicked(
+                e -> {
+                    if (e.getClickCount() == 2) navigate();
+                });
+        VBox.setVgrow(items, Priority.ALWAYS);
+        getChildren().addAll(title, status, items, follow);
+    }
+
+    /** Assigns distinct accessibility and test IDs for the persistent inspector tool. */
+    void inspectorIds() {
+        setId("directoryInspector");
+        title.setId("inspectorTitle");
+        items.setId("inspectorFields");
+        follow.setId("inspectorFollow");
+    }
+
+    /**
+     * Renders the selected row and its confirmed relationships.
+     *
+     * @param value selected directory row
+     * @param progress current source coverage
+     */
+    void show(DirectoryIndex.Row value, DirectoryLoad.State progress) {
+        boolean changed =
+                state == null
+                        || progress == null
+                        || state.index() != progress.index()
+                        || row != value;
+        this.state = progress;
+        row = value;
+        title.setText(value == null ? model.text("dir.select") : model.name(value));
+        status.setText(progress == null ? "" : model.progress(progress));
+        follow.setText(model.text("dir.follow"));
+        if (changed) {
+            var fields = new java.util.ArrayList<DirectoryIndex.Detail>();
+            if (value != null) {
+                fields.addAll(progress.index().details(value));
+                var owner = model.context.get();
+                fields.add(
+                        new DirectoryIndex.Detail("dir.col.profile", owner.profile().name(), null));
+                fields.add(
+                        new DirectoryIndex.Detail(
+                                "dir.identity",
+                                owner.session().username() + " (" + owner.accountId() + ")",
+                                null));
+                String right =
+                        switch (value.kind()) {
+                            case DOMAIN -> "sysDomainGet";
+                            case LIST -> "sysMailingListGet";
+                            case DKIM -> "sysDkimSignatureGet";
+                            case TASK -> "sysTaskGet";
+                            case ALIAS ->
+                                    value.owner().startsWith("l:")
+                                            ? "sysMailingListGet"
+                                            : "sysAccountGet";
+                            case ACTION -> "";
+                            default -> "sysAccountGet";
+                        };
+                if (!right.isEmpty())
+                    fields.add(new DirectoryIndex.Detail("dir.permission", right, null));
+                fields.add(new DirectoryIndex.Detail("dir.schema", owner.schema().hash(), null));
+                fields.add(
+                        new DirectoryIndex.Detail(
+                                "dir.observed",
+                                java.time.format.DateTimeFormatter.ofLocalizedDateTime(
+                                                java.time.format.FormatStyle.MEDIUM)
+                                        .withLocale(model.messages.getLocale())
+                                        .withZone(java.time.ZoneId.systemDefault())
+                                        .format(progress.observedAt()),
+                                null));
+            }
+            items.getItems().setAll(fields);
+        }
+        items.refresh();
+    }
+
+    /** Opens the selected relationship through the current identity guard. */
+    /** Shows an unavailable restored record separately from an empty inspector selection. */
+    void missingRecord() {
+        title.setText(model.text("dir.unavailable"));
+    }
+
+    private void navigate() {
+        var detail = items.getSelectionModel().getSelectedItem();
+        if (state != null && detail != null && detail.target() != null)
+            model.activate(state.index().row(detail.target()));
+    }
+}

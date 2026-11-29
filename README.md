@@ -67,3 +67,39 @@ Unter **Neues Profil** Name, Umgebung, Serveradresse und Anmeldeverfahren eintra
 - **Zugriff prüfen** liest die aktuellen Rechte sofort neu. Bei geöffneter App erfolgt diese Prüfung zusätzlich einmal pro Minute. Nach Logout, Wechsel oder Ablauf sperren sich alte Bereichstabs. Beim Neustart zeigen gespeicherte Tabs ihre Serverdaten erst nach erneuter Prüfung von Profil, Identität und Recht.
 
 `profiles.json` enthält die Profilmetadaten. `layout.json` verwendet für servergebundene Tabs opake Namensräume aus Profil, Ziel und authentifiziertem Konto. Zugangsdaten werden ausschließlich im Sitzungsspeicher und bei ausdrücklicher Auswahl im Betriebssystem-Schlüsselbund gehalten.
+
+## Verzeichnis und Adresssuche
+
+Nach der Anmeldung öffnet **Verzeichnis** den Datenbestand des aktiven Profils.
+Der Einstieg steht auch links im Explorer und über **Fenster → Adresse, Inhaber oder Aktion suchen**
+zur Verfügung. Strg+K (macOS ⌘K) fokussiert das Suchfeld. Suche, Typauswahl und
+sortierbare Spalten wirken auf alle geladenen Seiten. Die Typauswahl trennt
+Benutzer, Gruppen, Ressourcen, Mailinglisten, Aliase, Domains, DKIM-Signaturen
+und Tasks. Aktionen wie **Verzeichnis neu laden** sind ebenfalls durchsuchbar.
+Jeder Treffer zeigt sein Profil.
+
+Die Fortschrittszeile nennt die aktuelle Quelle und den Stand der geladenen IDs.
+**Laden abbrechen** beendet die laufende Abfrage und behält bestätigte Datensätze.
+Eine unvollständige Sicht nennt die betroffene Quelle und den Grund, etwa ein
+fehlendes Leserecht, einen geänderten Zustand oder nicht verfügbare Felder.
+**Verzeichnis neu laden** beginnt eine neue Abfrage der zugänglichen Quellen.
+
+**Öffnen**, Eingabe oder Doppelklick öffnet das gewählte Objekt in einem teilbaren
+Tab. Eine Auswahl im Raster aktualisiert den Inspektor rechts. Im Detail
+erscheinen Beziehungen mit einem Pfeil, sofern das Ziel aus diesem Profil und
+Leselauf bekannt ist. **Verknüpftes Objekt öffnen** oder Eingabe öffnet es.
+Erneutes Öffnen aktiviert denselben Tab. Beim Wechsel von Profil oder Identität
+sperren sich die alten Tabs. Layoutdateien enthalten für die Objekteditoren
+opake Bezeichner. Ein wiederhergestellter Editor prüft die Leserechte erneut.
+
+Eine Domain zeigt ihre DNS-Aliasnamen, Aktivierung, Standarddomain-Status und
+zugehörige Objekte einschließlich zugänglicher Tasks. Bei E-Mail-Aliasen sind
+Inhaber, Primäradresse des Inhabers, Aliasdomain, Aktivierung und der originale
+Speicherschlüssel getrennt sichtbar. Die Empfängerliste zeigt den gespeicherten
+Text. Zur Navigation löst die App auch einen alternativen Domainnamen auf. Ein
+mehrdeutiges oder fehlendes Ziel bleibt ohne Link. DKIM-Signaturen zeigen
+Selektor, Algorithmus, Rotationsphase und verfügbare Zeitpunkte.
+
+Für die kontrollierte lokale Community-1.2.1-Umgebung startet
+`STALWART_FX_FIXTURE=<Fixture-Verzeichnis> ./mvnw -Dmaven.repo.local=<Entwicklungsablage> -Dtest=ControlledDirectoryIT test`
+den lesenden JavaFX-Integrationstest mit dem eingeschränkten Verzeichnisprofil.

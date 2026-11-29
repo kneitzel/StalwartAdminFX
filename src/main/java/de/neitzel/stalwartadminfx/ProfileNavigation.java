@@ -49,6 +49,7 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
     private static final Pattern AREA_ID =
             Pattern.compile(
                     "server-(?:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}-){3}(?:DIRECTORY|QUEUE)");
+    private final DirectoryWorkspace directory;
     private final ServerProfiles catalog;
     private final Messages messages;
     private final Localizer language;
@@ -93,6 +94,7 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
         this.language = language;
         this.writes = writes;
         sessions = new ProfileSessions(vault, browser, this::sessionChanged);
+        directory = new DirectoryWorkspace(sessions, context, messages, open);
         profiles.setId("serverProfiles");
         profiles.accessibleTextProperty().bind(messages.observable("profile.choose"));
         profiles.promptTextProperty().bind(messages.observable("profile.choose"));
@@ -312,7 +314,7 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
      * @return whether the ID identifies a supported server area
      */
     static boolean recognizes(String id) {
-        return AREA_ID.matcher(id).matches();
+        return AREA_ID.matcher(id).matches() || DirectoryLocation.matches(id);
     }
 
     /**
@@ -333,6 +335,7 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
      * @return dockable that relinquishes its binding when discarded or closed
      */
     Dockable dockable(String id) {
+        if (DirectoryLocation.matches(id) || id.endsWith("-DIRECTORY")) return directory.dockable(id);
         var area = Area.valueOf(id.substring(id.lastIndexOf('-') + 1));
         var details = new Label();
         details.setId("areaAccess");
@@ -380,10 +383,29 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
         return sessions;
     }
 
+    /** Opens the searchable directory for the currently authorized profile. */
+    void searchDirectory() {
+        var owner = sessions.current();
+        if (owner != null && owner.allows(Area.DIRECTORY.permission)) directory.search();
+    }
+
+    /** @return an accessible Explorer command bound to the active directory permission */
+    Hyperlink directoryLink() {
+        var link = new Hyperlink();
+        link.textProperty().bind(messages.observable("openDirectory"));
+        link.disableProperty().bind(context.map(owner -> !owner.allows(Area.DIRECTORY.permission)).orElse(true));
+        link.setOnAction(event -> searchDirectory());
+        return link;
+    }
+
+    /** @return right-hand directory relationship inspector */
+    Dockable inspector() { return directory.inspector(); }
+
     /** Cancels outstanding authentication and closes all session resources. */
     @Override
     public void close() {
         closed = true;
+        directory.close();
         sessions.close();
         context.set(null);
     }
