@@ -538,12 +538,15 @@ class DirectoryWorkspaceTest {
         fx.run(
                 () -> {
                     selectKind(window, kind);
-                    ((TextField) window.stage.getScene().lookup("#directorySearch")).setText(term);
+                    var search = (TextField) window.stage.getScene().lookup("#directorySearch");
+                    search.setText(term);
+                    search.fireEvent(new javafx.event.ActionEvent());
                 });
         await(
                 fx,
                 () ->
-                        grid.stateProperty().get().result() != null
+                        grid.stateProperty().get().phase() == de.neitzel.grid.GridCoordinator.Phase.READY
+                                && grid.stateProperty().get().result() != null
                                 && grid.stateProperty().get().result().rows().size() == 1
                                 && grid.stateProperty()
                                         .get()
