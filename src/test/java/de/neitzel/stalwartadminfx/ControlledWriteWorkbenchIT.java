@@ -117,22 +117,7 @@ class ControlledWriteWorkbenchIT {
                         initial.stream()
                                 .filter(r -> r.step().effect() == DeletionPlan.Effect.MEMBERSHIP)
                                 .count());
-                var selectors =
-                        initial.stream()
-                                .map(DomainDeletion.Row::step)
-                                .filter(
-                                        step ->
-                                                step.kind()
-                                                        == de.neitzel.net.jmap.stalwart.management
-                                                                .RegistryWriter.Kind.DKIM)
-                                .map(DeletionPlan.Step::id)
-                                .toList();
-                assertFalse(selectors.isEmpty());
-                assertTrue(
-                        selectors.containsAll(
-                                source.getAsJsonArray("dkim").asList().stream()
-                                        .map(JsonElement::getAsString)
-                                        .toList()));
+                assertOwned(initial, source);
                 assertTrue(initial.getLast().step().domain());
                 assertFalse(initial.getLast().markable());
                 assertTrue(initial.getLast().selected());
@@ -219,6 +204,7 @@ class ControlledWriteWorkbenchIT {
                                                                                 .DONE));
                 fx.run(
                         () -> {
+                            assertOwned(List.copyOf(rows(resumed).getItems()), source);
                             button(resumed, "deletionAll").fire();
                             button(resumed, "deletionStart").fire();
                         });
@@ -252,6 +238,44 @@ class ControlledWriteWorkbenchIT {
         } finally {
             fx.run(stage::hide);
         }
+    }
+
+    /**
+     * Verifies every writable preview row against the independently seeded manifest before using
+     * the selection controls. Newly appearing keys or relationships require operator inspection.
+     *
+     * @param rows displayed preview or resumed history
+     * @param source fixture ownership manifest containing both exact automatic DKIM selectors
+     */
+    private static void assertOwned(List<DomainDeletion.Row> rows, JsonObject source) {
+        var signatures = source.getAsJsonObject("ownedDkim").getAsJsonObject("target").keySet();
+        assertEquals(2, signatures.size());
+        var keys = new HashSet<String>();
+        var group = source.get("group").getAsString();
+        for (var row : rows) {
+            var step = row.step();
+            if (!step.writable()) continue;
+            switch (step.effect()) {
+                case ALIAS -> {
+                    assertEquals(source.get("aliasOwner").getAsString(), step.id());
+                    assertEquals("0", step.key());
+                }
+                case MEMBERSHIP -> {
+                    assertEquals(source.get("member").getAsString(), step.id());
+                    assertEquals(group, step.key());
+                }
+                case DESTROY -> {
+                    switch (step.kind()) {
+                        case ACCOUNT -> assertEquals(group, step.id());
+                        case DOMAIN -> assertEquals(source.get("target").getAsString(), step.id());
+                        case DKIM -> assertTrue(keys.add(step.id()));
+                        default -> fail("Unexpected owned object kind: " + step.kind());
+                    }
+                }
+                default -> fail("Unexpected writable effect: " + step.effect());
+            }
+        }
+        assertEquals(signatures, keys);
     }
 
     /**

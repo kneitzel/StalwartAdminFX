@@ -6,6 +6,7 @@ import secrets
 import smtplib
 import ssl
 import sys
+from m2_dkim import capture, removable
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -79,8 +80,20 @@ def create(slot, kind, payload, who="admin", wire_account=None):
 
 def signatures(owned_domain):
     ids = observe("x:DkimSignature/query", {"accountId": account, "filter": {"domainId": owned_domain}})["ids"]
-    return [row["id"] for row in get("DkimSignature", ids, ["id", "domainId", "selector"])
-            if row["domainId"] == owned_domain] if ids else []
+    rows = signature_details(ids)
+    if len(ids) != len(set(ids)) or set(ids) != {row["id"] for row in rows}:
+        raise RuntimeError("Incomplete DKIM read")
+    return rows
+
+
+def signature_details(ids):
+    return get("DkimSignature", list(ids), ["id", "domainId", "selector", "@type"]) if ids else []
+
+
+def confirmed_keys(slot):
+    domain = state[slot]
+    owned = state.get("ownedDkim", {}).get(slot, {})
+    return removable(domain, owned, signatures(domain), signature_details(owned))
 
 
 def remove(kind, slot):
@@ -112,8 +125,15 @@ if args.command == "prepare":
     assert current_default() == state["original"]
     if "seeded" in state:
         sys.exit("A prepared M2 fixture already exists; check or clean it before seeding again")
-    create("protected", "Domain", {"name": state["protectedName"]})
-    create("target", "Domain", {"name": state["targetName"]})
+    owned = state.setdefault("ownedDkim", {})
+    for slot in ("protected", "target"):
+        if slot in state and slot not in owned:
+            sys.exit("Incomplete DKIM ownership evidence from an interrupted prepare; inspect the fixture")
+        if slot not in state:
+            create(slot, "Domain", {"name": state[slot + "Name"]})
+            owned[slot] = capture(state[slot], lambda: signatures(state[slot]))
+            save()
+        confirmed_keys(slot)
     create("group", "Account", {"@type": "Group", "name": "local-group", "domainId": state["target"],
              "permissions": {"@type": "Replace", "enabledPermissions": {"authenticate": True}}})
     for slot in ("aliasOwner", "member"):
@@ -125,9 +145,6 @@ if args.command == "prepare":
         else:
             user["memberGroupIds"] = {state["group"]: True}
         create(slot, "Account", user)
-    state["dkim"] = signatures(state["target"])
-    if not state["dkim"]:
-        sys.exit("Wait for automatic DKIM provisioning and run prepare again")
     rights = {"authenticate", "sysSystemSettingsGet", "sysSystemSettingsUpdate", "sysDomainGet",
               "sysDomainQuery", "sysDomainDestroy", "sysAccountGet", "sysAccountQuery", "sysAccountUpdate",
               "sysAccountDestroy", "sysDkimSignatureGet", "sysDkimSignatureQuery", "sysDkimSignatureDestroy",
@@ -150,12 +167,13 @@ if args.command == "prepare":
     state["seeded"] = True
     save()
     print("Prepared two owned domains, a local group, two foreign users, an external alias, a membership,",
-          len(state["dkim"]), "DKIM signatures and a limited test identity.")
+          sum(map(len, owned.values())), "DKIM signatures and a limited test identity.")
 elif args.command == "check":
     assert state.get("seeded") and current_default() == state["original"]
     assert not get("Domain", [state["target"]], ["id"])
     assert not get("Account", [state["group"]], ["id"])
-    assert not get("DkimSignature", state["dkim"], ["id"])
+    assert not confirmed_keys("target")
+    assert len(confirmed_keys("protected")) == 2
     assert not signatures(state["target"])
     assert get("Domain", [state["protected"]], ["id"])
     users = get("Account", [state["aliasOwner"], state["member"]], ["id", "domainId", "aliases", "memberGroupIds"])
@@ -184,6 +202,9 @@ else:
             records = get("Account", [state[slot]], ["id", "name", "domainId"])
             if any(record["name"] != local_name or record["domainId"] != domain_id for record in records):
                 sys.exit("Account ownership changed before cleanup")
+    for slot in ("target", "protected"):
+        if slot in state:
+            confirmed_keys(slot)
     original = state["original"]
     actual = current_default()
     if actual != original:
@@ -195,9 +216,11 @@ else:
         remove("Account", slot)
     for slot in ("target", "protected"):
         if slot in state and get("Domain", [state[slot]], ["id"]):
-            matches = signatures(state[slot])
+            matches = confirmed_keys(slot)
             if matches:
                 call("x:DkimSignature/set", {"accountId": account, "destroy": matches})
+            if confirmed_keys(slot):
+                sys.exit("DKIM remains on the owned domain; inspect before cleanup")
             remove("Domain", slot)
     remove("Account", "issuer")
     for kind, slots in (("Account", ["aliasOwner", "member", "group", "issuer"]), ("Domain", ["target", "protected"])):
