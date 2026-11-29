@@ -67,3 +67,13 @@ Unter **Neues Profil** Name, Umgebung, Serveradresse und Anmeldeverfahren eintra
 - **Zugriff prüfen** liest die aktuellen Rechte sofort neu. Bei geöffneter App erfolgt diese Prüfung zusätzlich einmal pro Minute. Nach Logout, Wechsel oder Ablauf sperren sich alte Bereichstabs. Beim Neustart zeigen gespeicherte Tabs ihre Serverdaten erst nach erneuter Prüfung von Profil, Identität und Recht.
 
 `profiles.json` enthält die Profilmetadaten. `layout.json` verwendet für servergebundene Tabs opake Namensräume aus Profil, Ziel und authentifiziertem Konto. Zugangsdaten werden ausschließlich im Sitzungsspeicher und bei ausdrücklicher Auswahl im Betriebssystem-Schlüsselbund gehalten.
+
+## Zustellqueue untersuchen
+
+**Warteschlange** öffnet eine lesende Ansicht für das angemeldete Serverprofil. Für die Nachrichtenliste benötigt das Konto `sysQueuedMessageQuery` und `sysQueuedMessageGet`, für einen bekannten Nachrichteneditor genügt `sysQueuedMessageGet`. Fehlende Rechte, eine leere Trefferliste und Verbindungsfehler erhalten eigene Meldungen.
+
+Die Suche sendet den eingegebenen Teil der Empfängeradresse an Stalwart. Die App liest die passenden Queue-IDs in Seiten und lädt die Nachrichten mit ihren Details jeweils für die aktuell angezeigten 25 IDs. **Vorherige Seite** und **Nächste Seite** wechseln die angezeigten Nachrichten. Die Wartezeit berechnet sich aus dem Erstellungszeitpunkt und dem Zeitpunkt der Anzeige. Wartezeit, Fehler und nächster Zustellversuch sind Anzeigefelder. Die Zeitangaben verwenden die lokale Systemzeitzone.
+
+Eine Zeile auswählen und **Nachricht untersuchen** wählen, die Eingabetaste drücken oder doppelklicken. Jede Empfängeradresse erhält eine eigene Zeile für Zustellstatus, letzten Fehler, SMTP-Antwort, nächsten Versuch und Wiederholungen. Fehlende Angaben erscheinen als **Unbekannt**. **Queue aktualisieren** liest im Nachrichteneditor dieselbe Queue-ID erneut. Hat die Nachricht die Queue inzwischen verlassen, bleibt der Editor mit einer entsprechenden Meldung geöffnet. Beim Profilwechsel oder Abmelden sperren sich Nachrichten- und Übersichtsfenster. Das gespeicherte Layout bindet sie an das ursprüngliche Profil, Ziel und Konto.
+
+Der Standardtest `QueueWorkspaceTest` prüft die Bedienung mit einer HTTP-Fixture. Der optionale `ControlledQueueIT` verwendet ein eigenes HTTPS-Loopback-Testsystem mit Stalwart 1.2.1, einem reinen Queue-Lesekonto und einer verzögerten internen Zustellung. `STALWART_FX_FIXTURE` verweist auf das private Verzeichnis mit `profile.json` (Ursprung und Truststore-Konfiguration), `desktop-keys.json` (Queue-Testschlüssel) und `queue-ref.json` (ID und Empfängerdomain des Auftrags). Aufruf mit `./mvnw -Dtest=ControlledQueueIT test`.

@@ -259,6 +259,8 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
         key.setManaged(api);
         key.setDisable(connecting);
         String status = messages.text(catalog == null ? "profile.catalogError" : statusKey);
+        if (active != null && !active.allows(Area.QUEUE.permission))
+            status += " · " + messages.text("queue.denied");
         connection.setText(
                 selected == null
                         ? status
@@ -312,7 +314,7 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
      * @return whether the ID identifies a supported server area
      */
     static boolean recognizes(String id) {
-        return AREA_ID.matcher(id).matches();
+        return AREA_ID.matcher(id).matches() || QueueLocation.parse(id) != null;
     }
 
     /**
@@ -324,6 +326,19 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
      */
     private static String id(ProfileSessions.Context owner, Area area) {
         return "server-" + owner.namespace() + "-" + area.name();
+    }
+
+    /**
+     * Creates a queue panel that follows this navigation's current authenticated context.
+     * @param id validated docking ID
+     * @param location decoded queue address
+     * @param dependencies workspace-owned NeitzelLib view dependencies
+     * @param open opens or focuses another canonical queue address
+     * @return dockable that releases in-flight reads and bindings on close
+     */
+    Dockable queue(String id, QueueLocation location, de.neitzel.fx.view.ViewDependencies dependencies,
+                   Consumer<String> open) {
+        return new QueuePanel(location, context, sessions, language, messages, dependencies, open).dockable(id);
     }
 
     /**

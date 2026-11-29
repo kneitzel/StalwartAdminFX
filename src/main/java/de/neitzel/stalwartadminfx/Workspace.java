@@ -289,6 +289,8 @@ final class Workspace {
      * @return newly prepared dockable
      */
     private Dockable create(String name) {
+        var queue = QueueLocation.parse(name);
+        if (queue != null) return profiles.queue(name, queue, dependencies, this::open);
         if (ProfileNavigation.recognizes(name)) return profiles.dockable(name);
         if (WorkspaceFiles.NOTES.contains(name)) return editor(name);
         Node content = switch (name) {

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?neitzel-model de.neitzel.stalwartadminfx.QueueDocument?>
+<?import de.neitzel.fx.view.BindingList?>
+<?import de.neitzel.fx.view.DirectBinding?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<VBox xmlns:fx="http://javafx.com/fxml/1" spacing="6">
+    <fx:define><BindingList>
+        <DirectBinding control="queueFilter" property="text" path="filter" direction="both"/>
+        <DirectBinding control="queueStatus" property="text" path="status" direction="view"/>
+    </BindingList></fx:define>
+    <Label fx:id="areaAccess" wrapText="true"/>
+    <FlowPane fx:id="queueTools" hgap="8" vgap="4">
+        <TextField fx:id="queueFilter"/>
+        <Button fx:id="queueSearch"/>
+        <Button fx:id="queueRefresh"/>
+    </FlowPane>
+    <Label fx:id="queueStatus" wrapText="true"/>
+</VBox>
