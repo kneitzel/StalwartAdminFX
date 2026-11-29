@@ -254,7 +254,7 @@ python3 src/test/fixtures/m2.py "$fixture" cleanup
 Der Runner verwendet dieselben Protokoll- und E-Mail-Ziele wie das Betriebsfenster. Er startet auf JDK 25 ohne grafische Sitzung. Das Maven-Profil `runner` erzeugt eine startbare JAR-Datei mit dem zugehörigen Verzeichnis `runner-lib`. Für die Installation beide nebeneinander ablegen.
 
 ```sh
-./mvnw -Prunner package
+./mvnw "-Dmaven.repo.local=$repo" -Prunner package
 java -jar target/stalwartadminfx-0.1.0-SNAPSHOT-runner.jar daemon /pfad/zum/arbeitsplatz
 ```
 
