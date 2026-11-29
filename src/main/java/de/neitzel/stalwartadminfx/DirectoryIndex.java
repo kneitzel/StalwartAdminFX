@@ -288,6 +288,16 @@ final class DirectoryIndex {
     }
 
     /**
+     * Checks the default-domain relationship read for this authenticated snapshot.
+     *
+     * @param id domain selected for deletion
+     * @return whether the loaded settings identify a different default domain
+     */
+    boolean permitsDomainDeletion(String id) {
+        return settingsKnown && defaultDomain != null && !id.equals(defaultDomain);
+    }
+
+    /**
      * Resolves a persisted object editor against the current index.
      *
      * @param editor opaque layout ID
