@@ -11,5 +11,5 @@
     <FlowPane fx:id="telemetryTools" hgap="7" vgap="3"/>
     <Label fx:id="telemetryStatus" wrapText="true"/>
     <Label fx:id="telemetryGap" wrapText="true"/>
-    <TableView fx:id="telemetryRows" VBox.vgrow="ALWAYS"/>
+    <StackPane fx:id="telemetryGridHost" VBox.vgrow="ALWAYS"/>
 </VBox>

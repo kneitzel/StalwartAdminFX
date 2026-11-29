@@ -16,6 +16,7 @@ final class TelemetryRows {
     /**
      * One display sample, with source measurement time independent of local observation time.
      *
+     * @param sequence local arrival order, unique even for identical events
      * @param measured source timestamp, null if the exporter omitted it
      * @param observed local receipt time
      * @param node endpoint and, if available, its numeric node ID
@@ -25,17 +26,53 @@ final class TelemetryRows {
      *     otherwise
      * @param queue positively identified queue object, empty when no correlation is known
      */
-    record Row(
+    public record Row(
+            long sequence,
             Instant measured,
             Instant observed,
             String node,
             String title,
             String details,
             Double rate,
-            String queue) {}
+            String queue) {
+        /**
+         * Supplies a numeric sort key independent of the timestamp's localized rendering.
+         * @return measured epoch seconds with nanosecond precision, or null if omitted
+         */
+        public BigDecimal measuredSeconds() {
+            return epochSeconds(measured);
+        }
 
+        /**
+         * Supplies the numeric receipt time to the grid.
+         * @return observed epoch seconds with nanosecond precision
+         */
+        public BigDecimal observedSeconds() {
+            return epochSeconds(observed);
+        }
+
+        /**
+         * Converts the full Instant range without truncating to milliseconds.
+         * @param instant measurement or receipt time, possibly absent
+         * @return seconds since the epoch including the fractional second, or null
+         */
+        private static BigDecimal epochSeconds(Instant instant) {
+            return instant == null ? null : BigDecimal.valueOf(instant.getEpochSecond())
+                    .add(BigDecimal.valueOf(instant.getNano(), 9));
+        }
+    }
+
+    /**
+     * Baseline for computing the change in one cumulative metric.
+     * @param value last finite counter reading
+     * @param at measurement time used as the start of the rate interval
+     */
     private record Sample(double value, Instant at) {}
 
+    /** Next display key within the lifetime of this telemetry tool. */
+    private long nextSequence;
+
+    /** Previous readings indexed by source, node, series name and labels. */
     private final Map<List<String>, Sample> counters = new HashMap<>();
 
     /** Clears counter baselines after a profile switch or stream gap. */
@@ -79,9 +116,10 @@ final class TelemetryRows {
                                 && sample.at().isAfter(previous.at())
                                 && sample.value() >= previous.value()) {
                             var elapsed = Duration.between(previous.at(), sample.at());
-                            rate =
+                            double perSecond =
                                     (sample.value() - previous.value())
                                             / (elapsed.getSeconds() + elapsed.getNano() / 1e9);
+                            if (Double.isFinite(perSecond)) rate = perSecond;
                         }
                         readings.put(key, sample);
                     }
@@ -96,6 +134,7 @@ final class TelemetryRows {
             if (!queue.isEmpty() && !queue.equals(related)) continue;
             rows.add(
                     new Row(
+                            nextSequence++,
                             measured,
                             snap.observedAt(),
                             displayNode,
@@ -157,7 +196,9 @@ final class TelemetryRows {
         }
     }
 
+    /** Stalwart's wire alphabet for encoding unsigned queue IDs. */
     private static final String ALPHABET = "abcdefghijklmnopqrstuvwxyz792013";
+    /** Matches a complete queueId key and its quoted or unquoted token in a log entry. */
     private static final Pattern LOG_QUEUE =
             Pattern.compile(
                     "(?<![A-Za-z0-9_])queueId\\s*=\\s*(?:\"([a-z0-9]+)\"|([a-z0-9]+))(?=$|[,\\s])");

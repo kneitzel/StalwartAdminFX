@@ -3,6 +3,7 @@ package de.neitzel.stalwartadminfx;
 import de.neitzel.fx.docking.*;
 import de.neitzel.fx.i18n.*;
 import de.neitzel.fx.view.*;
+import de.neitzel.grid.MemoryColumn;
 import de.neitzel.net.jmap.core.*;
 import de.neitzel.net.jmap.stalwart.management.*;
 import de.neitzel.net.jmap.stalwart.management.TelemetrySnapshot.Source;
@@ -11,6 +12,8 @@ import javafx.application.Platform;
 import javafx.beans.InvalidationListener;
 import javafx.beans.property.*;
 import javafx.beans.value.ObservableValue;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
@@ -24,38 +27,82 @@ import java.util.function.*;
 
 /** Lower dockable for passive, session-scoped Stalwart observations and queue correlations. */
 final class TelemetryPanel implements AutoCloseable {
+    /** Owns the active authenticated client and its cancellation boundary. */
     private final ProfileSessions sessions;
+    /** Publishes identity and permission changes on the FX thread. */
     private final ObservableValue<ProfileSessions.Context> context;
+    /** Supplies the locale used for times, rates and column labels. */
     private final Localizer language;
+    /** Resolves translated workbench messages. */
     private final Messages messages;
+    /** Opens the external monitoring dashboard configured for the active profile. */
     private final ProfileSessions.Browser browser;
+    /** Navigates to a queue editor in the authenticated namespace. */
     private final Consumer<String> open;
+    /** Owns the view models created for the FXML document. */
     private final ViewModelContext models = new ViewModelContext();
+    /** Owns bindings between the telemetry document and its controls. */
     private final LoadedView view;
+    /** Dockable content and lookup root for the FXML controls. */
     private final VBox root;
-    private final TableView<TelemetryRows.Row> table;
+    /** Hosts the localized grid for the current session. */
+    private final StackPane gridHost;
+    /** Displays the retained observations, with stable keys across page and sort changes. */
+    private DataGrid<Long, TelemetryRows.Row> table;
+    /** Source-ordered history, bounded independently of the displayed sort and page. */
+    private final ObservableList<TelemetryRows.Row> observations = FXCollections.observableArrayList();
+    /** Displays the last known interruption in observation coverage. */
     private final Label gap;
+    /** Selects the Stalwart observation endpoint. */
     private final ComboBox<Source> source = new ComboBox<>();
+    /** Selects the duration of visible history in minutes. */
     private final ComboBox<Integer> minutes = new ComboBox<>();
+    /** Holds the draft node filter until the next read. */
     private final TextField node = new TextField();
+    /** Holds the queue identifier to correlate on the next read. */
     private final TextField queue = new TextField();
+    /** Holds a dedicated scrape credential only for the active session. */
     private final PasswordField scrape = new PasswordField();
-    private final Button refresh = new Button(),
-            pause = new Button(),
-            external = new Button(),
-            showQueue = new Button();
+    /** Starts a fresh observation with the current filters. */
+    private final Button refresh = new Button();
+    /** Stops the live subscription while retaining its visible samples. */
+    private final Button pause = new Button();
+    /** Opens the configured dashboard for this profile. */
+    private final Button external = new Button();
+    /** Opens the selected observation’s verified queue reference. */
+    private final Button showQueue = new Button();
+    /** Projects wire observations and retains comparable counter baselines. */
     private final TelemetryRows rows = new TelemetryRows();
+    /** Invalidates the previous identity’s reads and visible rows. */
     private final InvalidationListener auth = ignored -> resetOwner();
-    private final InvalidationListener locale = ignored -> translate();
+    /** Rebuilds translated headings and formatted cells after a locale change. */
+    private final InvalidationListener locale = ignored -> {
+        rebuildGrid(true);
+        translate();
+    };
+    /** Cancellable read or stream completion for the active source. */
     private CompletableFuture<TelemetrySnapshot> pending;
+    /** Coalesces deliveries from the current live subscription onto the FX thread. */
     private TelemetryInbox<TelemetrySnapshot> inbox;
+    /** Invalidates callbacks belonging to a superseded source. */
     private long generation;
+    /** Prevents reads or callbacks after the dockable closes. */
     private boolean closed;
+    /** Suppresses an intermediate read while applying a queue correlation. */
     private boolean choosingQueue;
+    /** Translation key for the latest access or observation outcome. */
     private String state = "profile.locked";
-    private Instant lastObserved, gapAt;
+    /** Receipt time of the most recently accepted observation. */
+    private Instant lastObserved;
+    /** Time of the most recently detected gap in coverage. */
+    private Instant gapAt;
+    /** Authenticated context that owns the displayed data. */
     private ProfileSessions.Context owner;
-    private String appliedNode = "", appliedQueue = "";
+    /** Exact node filter captured when the current request started. */
+    private String appliedNode = "";
+    /** Queue ID captured when the current request started. */
+    private String appliedQueue = "";
+    /** History interval captured when the current request started. */
     private Duration appliedWindow = Duration.ofHours(1);
 
     /**
@@ -69,7 +116,6 @@ final class TelemetryPanel implements AutoCloseable {
      * @param browser OS launcher for a user-selected external dashboard
      * @param open queue editor navigation on the FX thread
      */
-    @SuppressWarnings("unchecked")
     TelemetryPanel(
             ObservableValue<ProfileSessions.Context> context,
             ProfileSessions sessions,
@@ -94,7 +140,7 @@ final class TelemetryPanel implements AutoCloseable {
         root.setPadding(new Insets(7));
         root.setUserData(this);
         var tools = (FlowPane) root.lookup("#telemetryTools");
-        table = (TableView<TelemetryRows.Row>) root.lookup("#telemetryRows");
+        gridHost = (StackPane) root.lookup("#telemetryGridHost");
         gap = (Label) root.lookup("#telemetryGap");
         gap.managedProperty().bind(gap.textProperty().isNotEmpty());
         gap.visibleProperty().bind(gap.managedProperty());
@@ -124,7 +170,7 @@ final class TelemetryPanel implements AutoCloseable {
                 "telemetryOpenQueue",
                 "tel.openQueue",
                 () -> {
-                    var row = table.getSelectionModel().getSelectedItem();
+                    var row = table.selectedElementProperty().get();
                     if (owner != null
                             && owner == sessions.current()
                             && owner.allows("sysQueuedMessageGet")
@@ -147,28 +193,8 @@ final class TelemetryPanel implements AutoCloseable {
                             translate();
                         }
                 });
-        table.getSelectionModel()
-                .selectedItemProperty()
-                .addListener((obs, b, a) -> updateControls());
         tools.getChildren()
                 .addAll(source, minutes, node, queue, scrape, refresh, pause, showQueue, external);
-        column("tel.measured", r -> time(r.measured()), 155);
-        column("tel.observed", r -> time(r.observed()), 155);
-        column("tel.node", TelemetryRows.Row::node, 145);
-        column("tel.event", TelemetryRows.Row::title, 140);
-        column(
-                "tel.rate",
-                r ->
-                        r.rate() == null
-                                ? "—"
-                                : java.text.NumberFormat.getNumberInstance(language.getLocale())
-                                        .format(r.rate()),
-                75);
-        column(
-                "tel.queue",
-                r -> r.queue().isEmpty() ? messages.text("tel.noReference") : r.queue(),
-                120);
-        column("tel.detail", TelemetryRows.Row::details, 400);
         source.valueProperty()
                 .addListener(
                         (obs, b, a) -> {
@@ -217,18 +243,70 @@ final class TelemetryPanel implements AutoCloseable {
     }
 
     /**
-     * Adds a read-only table column whose cell text follows the selected locale.
-     *
-     * @param key translation for the column name
-     * @param value text extracted from each observation
-     * @param width initial pixel width
+     * Builds the local query grid for the active identity or locale.
+     * @param keepQuery restore sorting, filters and paging across a language change
      */
-    private void column(String key, Function<TelemetryRows.Row, String> value, int width) {
-        TableColumn<TelemetryRows.Row, String> c = new TableColumn<>();
-        c.textProperty().bind(messages.observable(key));
-        c.setCellValueFactory(cell -> new ReadOnlyStringWrapper(value.apply(cell.getValue())));
-        c.setPrefWidth(width);
-        table.getColumns().add(c);
+    private void rebuildGrid(boolean keepQuery) {
+        var query = keepQuery && table != null ? table.stateProperty().get().requested() : null;
+        Long selected = keepQuery && table != null ? table.selectedKeyProperty().get() : null;
+        if (table != null) table.close();
+        table = new DataGrid<>();
+        table.setId("telemetryRows");
+        table.setKeyFactory(TelemetryRows.Row::sequence);
+        table.setItems(observations);
+        var display = new LinkedHashMap<String, Function<TelemetryRows.Row, String>>();
+        column(display, "measured", "measuredSeconds", MemoryColumn.Kind.DECIMAL, 155, r -> time(r.measured()));
+        column(display, "observed", "observedSeconds", MemoryColumn.Kind.DECIMAL, 155, r -> time(r.observed()));
+        column(display, "node", "node", MemoryColumn.Kind.TEXT, 145, TelemetryRows.Row::node);
+        column(display, "event", "title", MemoryColumn.Kind.TEXT, 140, TelemetryRows.Row::title);
+        column(display, "rate", "rate", MemoryColumn.Kind.DECIMAL, 75, r -> r.rate() == null
+                ? "—" : java.text.NumberFormat.getNumberInstance(language.getLocale()).format(r.rate()));
+        column(display, "queue", "queue", MemoryColumn.Kind.TEXT, 120, r -> r.queue().isEmpty()
+                ? messages.text("tel.noReference") : r.queue());
+        column(display, "detail", "details", MemoryColumn.Kind.TEXT, 400, TelemetryRows.Row::details);
+        table.setRowFactory(row -> {
+            var cells = new LinkedHashMap<String, Region>();
+            var box = new HBox();
+            display.forEach((id, text) -> {
+                var label = new Label(text.apply(row));
+                cells.put(id, label);
+                box.getChildren().add(label);
+            });
+            return new ResultRow(box, cells, () -> {});
+        });
+        table.selectedElementProperty().addListener((obs, old, current) -> updateControls());
+        gridHost.getChildren().setAll(table);
+        table.initialize();
+        if (query == null) {
+            table.load();
+        } else {
+            table.setFilters(query.filters());
+            if (!query.sort().isEmpty()) table.setSort(query.sort().getFirst());
+            table.setPageRequest(query.page());
+            if (selected != null) table.select(selected);
+        }
+    }
+
+    /**
+     * Pairs a localized cell renderer with a typed grid attribute for sorting and filtering.
+     * @param display column renderers in header order
+     * @param id stable column ID and translation suffix
+     * @param attribute public row accessor for the query value
+     * @param kind scalar type of the query value
+     * @param width initial column width in pixels
+     * @param text localized cell projection
+     */
+    private void column(Map<String, Function<TelemetryRows.Row, String>> display, String id,
+            String attribute, MemoryColumn.Kind kind, int width, Function<TelemetryRows.Row, String> text) {
+        var column = new DataGridColumn();
+        column.setId(id);
+        column.setHeader(messages.text("tel." + id));
+        column.setAttribute(attribute);
+        column.setKind(kind);
+        column.setMinimumWidth(55);
+        column.setWidth(width);
+        table.getColumns().add(column);
+        display.put(id, text);
     }
 
     /**
@@ -290,7 +368,8 @@ final class TelemetryPanel implements AutoCloseable {
         lastObserved = null;
         gapAt = null;
         rows.reset();
-        table.getItems().clear();
+        observations.clear();
+        rebuildGrid(false);
         start();
     }
 
@@ -323,7 +402,8 @@ final class TelemetryPanel implements AutoCloseable {
     private void start() {
         if (closed) return;
         stop(true);
-        table.getItems().clear();
+        observations.clear();
+        table.first();
         lastObserved = null;
         appliedNode = node.getText().strip();
         appliedQueue = queue.getText().strip();
@@ -442,17 +522,17 @@ final class TelemetryPanel implements AutoCloseable {
         lastObserved = snapshot.observedAt();
         var found =
                 rows.select(snapshot, appliedWindow, appliedNode, aggregate() ? "" : appliedQueue);
-        if (!live()) table.getItems().clear();
-        table.getItems().addAll(found);
-        var items = table.getItems();
+        var items = live() ? new ArrayList<>(observations) : new ArrayList<TelemetryRows.Row>();
+        items.addAll(found);
         var cutoff = lastObserved.minus(appliedWindow);
         items.removeIf(
                 row -> (row.measured() == null ? row.observed() : row.measured()).isBefore(cutoff));
         if (items.size() > 500) {
-            if (live()) items.remove(0, items.size() - 500);
-            else items.remove(500, items.size());
+            if (live()) items.subList(0, items.size() - 500).clear();
+            else items.subList(500, items.size()).clear();
             gapAt = lastObserved;
         }
+        observations.setAll(items);
         state = "tel." + snapshot.status();
         if (snapshot.status() == TelemetrySnapshot.Status.UNSUPPORTED
                 && source.getValue().enterprise()
@@ -503,7 +583,7 @@ final class TelemetryPanel implements AutoCloseable {
         refresh.setDisable(!active);
         pause.setDisable(!active || !live() || pending == null);
         external.setDisable(!active || owner.profile().monitoring() == null);
-        var row = table.getSelectionModel().getSelectedItem();
+        var row = table.selectedElementProperty().get();
         showQueue.setDisable(
                 !active
                         || !owner.allows("sysQueuedMessageGet")
@@ -544,7 +624,6 @@ final class TelemetryPanel implements AutoCloseable {
         ((StringProperty) view.property("status")).set(value);
         gap.setText(gapAt == null ? "" : messages.text("tel.gapAt", time(gapAt)));
         updateControls();
-        table.refresh();
     }
 
     /**
@@ -577,7 +656,8 @@ final class TelemetryPanel implements AutoCloseable {
         context.removeListener(auth);
         language.localeProperty().removeListener(locale);
         scrape.clear();
-        table.getItems().clear();
+        table.close();
+        observations.clear();
         root.setUserData(null);
         view.close();
         models.close();

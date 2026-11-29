@@ -4,13 +4,13 @@ StalwartAdminFX ist ein JavaFX-Arbeitsplatz zur Verwaltung und Überwachung von 
 
 ## Bauen und starten
 
-Voraussetzungen sind JDK 25 und das zum POM passende NeitzelLib-Snapshot. Der Maven-Wrapper liegt im Checkout. Die folgenden Befehle verwenden vom StalwartAdminFX-Checkout aus eine separate lokale Maven-Ablage für diesen Entwicklungsstand. Bei einem anderen Verzeichnislayout den Pfad zum NeitzelLib-Checkout anpassen.
+Voraussetzungen sind ein JDK 25 mit aktuellem Wartungsupdate und das zum POM passende NeitzelLib-Snapshot. Der Maven-Wrapper liegt im Checkout. Die folgenden Befehle verwenden vom StalwartAdminFX-Checkout aus eine separate lokale Maven-Ablage für diesen Entwicklungsstand. Bei einem anderen Verzeichnislayout den Pfad zum NeitzelLib-Checkout anpassen.
 
 ```sh
 repo="$PWD/target-maven-repository"
 ../NeitzelLib/mvnw -f ../NeitzelLib/pom.xml "-Dmaven.repo.local=$repo" \
   -pl fx-injection,fx-test,net -am -DskipTests install
-./mvnw "-Dmaven.repo.local=$repo" clean verify javadoc:javadoc -Dshow=package
+./mvnw "-Dmaven.repo.local=$repo" clean verify
 ./mvnw "-Dmaven.repo.local=$repo" javafx:run
 ```
 
@@ -24,7 +24,7 @@ Die Maven-Phase `package` erzeugt mit `jpackage` automatisch ein App-Image für 
 
 Mit `-Prunner` entstehen im selben Build zusätzlich die Runner-JAR und `target/runner-lib/`.
 
-Die Tests starten JavaFX mit dem Headless-Toolkit. Sie bedienen die echten Fenster, Editoren und Schließdialoge. Die API-Dokumentation entsteht mit Javadoc und aktiviertem Doclint unter `target/reports/apidocs/`.
+Die Tests starten JavaFX mit dem Headless-Toolkit. Sie bedienen die echten Fenster, Editoren und Schließdialoge. `verify` prüft die Javadoc von Produktions- und Testcode einschließlich privater Deklarationen mit Doclint. Die HTML-Dokumentation steht unter `target/reports/apidocs/` und `target/reports/testapidocs/`. Die Produktionsdokumentation enthält auch die von Lombok generierten Methoden.
 
 ## Arbeitsplatz bedienen
 
@@ -93,6 +93,8 @@ Der Standardtest `QueueWorkspaceTest` prüft die Bedienung mit einer HTTP-Fixtur
 **Fenster → Passive Betriebsansicht** (Strg+6, auf macOS ⌘6) öffnet das untere Werkzeugfenster. Nach der Anmeldung lässt sich zwischen Knotenprotokoll, Trace-Verlauf, Metrikverlauf, Prometheus, Live-Ereignissen und Live-Metriken wechseln. Über die Auswahlliste reicht das Zeitfenster von fünf Minuten bis sieben Tage. Der Endpunkt stammt aus dem aktiven Profil. Hinter einem Loadbalancer bezeichnet er dessen Adresse. Liefert der Server eine Knoten-ID, steht sie neben dem Endpunkt. Im Knotenfeld eine genaue ID oder Endpunktadresse eingeben und die Eingabetaste drücken. Zum Wechsel auf einen anderen Server dessen Profil anmelden.
 
 Die Messzeit stammt aus dem Quelldatensatz, die Abrufzeit vom Desktop. Fehlt der Zeitstempel, steht bei der Messzeit **Unbekannt**. In der Spalte **Rate/s** erscheint eine Rate zwischen zwei vergleichbaren kumulativen Beobachtungen desselben Knotens und derselben Serie. Ein niedrigerer Counter nach einem Neustart beginnt eine neue Vergleichsperiode. Bei historischen Intervallwerten, Gauges und fehlender Vergleichsprobe bleibt die Rate offen.
+
+Das Telemetrie-DataGrid unterstützt lokale Spaltenfilter, Sortierung und Seitenwechsel im eingelesenen Bestand. Zeit und Rate sortieren nach ihrem Messwert. Gleiche Ereignisse bleiben einzeln auswählbar.
 
 Ein Queue-Nachrichteneditor öffnet über **Zugehörige Ereignisse** die Betriebsansicht mit der Queue-ID. Die App erweitert bei Bedarf das Zeitfenster bis kurz vor die Einlieferung. Der Enterprise-Trace-Verlauf unterstützt die Queue-ID als Serverfilter. Im Community-Protokoll dient die numerische Stalwart-ID zur Vorauswahl, anschließend prüft die App das Feld `queueId`. Ein bestätigtes Ereignis kann über **Zugehörige Queue-Nachricht untersuchen** wieder den ursprünglichen Queue-Editor öffnen, sofern das Konto Leserecht besitzt. Aggregierte Metriken zeigen den Kontext des Knotens und Zeitfensters. Für eine einzelne Nachricht gibt es dort keinen Zuordnungsnachweis. Ein leerer Zeitraum und ein fehlender Queue-Bezug erhalten eigene Meldungen.
 

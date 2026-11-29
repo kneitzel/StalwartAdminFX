@@ -7,6 +7,9 @@ import com.sun.net.httpserver.HttpExchange;
 
 import de.neitzel.fx.docking.DockableId;
 import de.neitzel.fx.test.*;
+import de.neitzel.fx.view.DataGrid;
+import de.neitzel.grid.GridCoordinator;
+import de.neitzel.grid.GridRow;
 import de.neitzel.net.jmap.stalwart.management.TelemetrySnapshot.Source;
 
 import javafx.scene.Parent;
@@ -43,6 +46,27 @@ class TelemetryWorkspaceTest {
                 .orElseThrow()
                 .fire();
         return (Parent) app.docking().findDockable(TOOL).orElseThrow().getContent();
+    }
+
+    /**
+     * Finds the grid belonging to this telemetry dockable.
+     * @param panel root of the dockable
+     * @return grid for the active session
+     */
+    @SuppressWarnings("unchecked")
+    private static DataGrid<Long, TelemetryRows.Row> grid(Parent panel) {
+        return (DataGrid<Long, TelemetryRows.Row>) panel.lookup("#telemetryRows");
+    }
+
+    /**
+     * Reads the completed page visible to the operator.
+     * @param panel root of the telemetry dockable
+     * @return displayed observations, empty while a request is outstanding
+     */
+    static List<TelemetryRows.Row> displayed(Parent panel) {
+        var state = grid(panel).stateProperty().get();
+        return state.phase() == GridCoordinator.Phase.READY
+                ? state.result().rows().stream().map(GridRow::model).toList() : List.of();
     }
 
     @SuppressWarnings("unchecked")
@@ -169,7 +193,7 @@ class TelemetryWorkspaceTest {
                 fx.await(
                         "old observations cleared",
                         () ->
-                                ((TableView<?>) panel.lookup("#telemetryRows")).getItems().isEmpty()
+                                displayed(panel).isEmpty()
                                         && !status(panel).contains("Enterprise"));
             } finally {
                 fx.run(stage::hide);
@@ -374,15 +398,14 @@ class TelemetryWorkspaceTest {
                         "exact queue correlation",
                         () ->
                                 exactQuery.get()
-                                        && ((TableView<?>) panel.lookup("#telemetryRows"))
-                                                        .getItems()
+                                        && displayed(panel)
                                                         .size()
                                                 == 1);
                 fx.run(
                         () -> {
-                            var t = (TableView<?>) panel.lookup("#telemetryRows");
-                            t.getSelectionModel().selectFirst();
-                            assertEquals("delivery.failed", t.getColumns().get(3).getCellData(0));
+                            var row = displayed(panel).getFirst();
+                            grid(panel).select(row.sequence());
+                            assertEquals("delivery.failed", row.title());
                             assertFalse(panel.lookup("#telemetryOpenQueue").isDisabled());
                             ((Button) panel.lookup("#telemetryOpenQueue")).fire();
                         });
@@ -460,8 +483,7 @@ class TelemetryWorkspaceTest {
                         "SSE observations",
                         () ->
                                 starts.get() == 1
-                                        && !((TableView<?>) panel.lookup("#telemetryRows"))
-                                                .getItems()
+                                        && !displayed(panel)
                                                 .isEmpty());
                 fx.run(() -> ((Button) panel.lookup("#telemetryPause")).fire());
                 fx.await(
@@ -526,8 +548,7 @@ class TelemetryWorkspaceTest {
             try {
                 var panel = fx.call(() -> open(app, stage));
                 fx.run(() -> source(panel, Source.PROMETHEUS));
-                var table = fx.call(() -> (TableView<?>) panel.lookup("#telemetryRows"));
-                fx.await("first anonymous scrape", () -> table.getItems().size() == 1);
+                fx.await("first anonymous scrape", () -> displayed(panel).size() == 1);
                 assertNull(header.get());
                 fx.run(
                         () -> {
@@ -539,8 +560,8 @@ class TelemetryWorkspaceTest {
                 fx.await(
                         "derived counter rate",
                         () ->
-                                table.getItems().size() == 1
-                                        && ((TelemetryRows.Row) table.getItems().getFirst()).rate()
+                                displayed(panel).size() == 1
+                                        && displayed(panel).getFirst().rate()
                                                 != null);
                 assertEquals("Basic dedicated", header.get());
                 fx.run(
@@ -551,8 +572,8 @@ class TelemetryWorkspaceTest {
                 fx.await(
                         "restart begins new series",
                         () ->
-                                table.getItems().size() == 1
-                                        && ((TelemetryRows.Row) table.getItems().getFirst()).rate()
+                                displayed(panel).size() == 1
+                                        && displayed(panel).getFirst().rate()
                                                 == null);
             } finally {
                 fx.run(stage::hide);

@@ -62,12 +62,9 @@ class ControlledTelemetryIT {
             fx.await(
                     "real log file records",
                     () ->
-                            ((TableView<?>) panel.lookup("#telemetryRows"))
-                                    .getItems().stream()
+                            TelemetryWorkspaceTest.displayed(panel).stream()
                                             .anyMatch(
-                                                    record ->
-                                                            record instanceof TelemetryRows.Row r
-                                                                    && r.measured() != null
+                                                    r -> r.measured() != null
                                                                     && r.observed() != null
                                                                     && r.node()
                                                                             .equals(
@@ -102,8 +99,8 @@ class ControlledTelemetryIT {
                     () -> stage.getScene().lookup("#queueEvents") instanceof Button button && !button.isDisabled());
             fx.run(() -> ((Button) stage.getScene().lookup("#queueEvents")).fire());
             fx.await("this Community log entry belongs to the selected queue ID", () ->
-                    ((TableView<?>) panel.lookup("#telemetryRows")).getItems().stream().anyMatch(item ->
-                            item instanceof TelemetryRows.Row row && row.measured() != null
+                    TelemetryWorkspaceTest.displayed(panel).stream().anyMatch(row ->
+                            row.measured() != null
                                     && row.observed() != null && queueId.equals(row.queue())));
         } finally {
             fx.run(stage::hide);
