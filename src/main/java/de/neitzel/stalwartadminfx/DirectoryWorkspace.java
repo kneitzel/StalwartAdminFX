@@ -116,6 +116,34 @@ final class DirectoryWorkspace implements AutoCloseable {
         }
     }
 
+    /** Checks whether a selected index row has a qualified directory editor.
+     * @param row selected row, null for the directory creation toolbar
+     * @return true when the current identity may open this draft for inspection
+     */
+    boolean editable(DirectoryIndex.Row row) {
+        if (context.get() == null || context.get() != sessions.current() || state.get() == null) {
+            return false;
+        }
+        return row == null || switch (row.kind()) {
+            case DOMAIN, USER, GROUP, RESOURCE, LIST, ALIAS -> true;
+            default -> false;
+        };
+    }
+
+    /** Opens a profile-bound draft with independent preflight and readback.
+     * @param row selected object, or null to create an object
+     * @param parent invoking workbench window
+     */
+    void edit(DirectoryIndex.Row row, javafx.stage.Window parent) {
+        if (!editable(row)) return;
+        var index = state.get().index();
+        if (row != null) {
+            row = index.row(row.key());
+            if (row == null) return;
+        }
+        new DirectoryEditDialog(this, sessions, index, row, parent);
+    }
+
     /** Reloads all permitted collections against the currently active identity. */
     void reload() {
         var owner = context.get();

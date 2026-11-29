@@ -19,6 +19,7 @@ final class DirectoryDetails extends VBox {
     /** Opens check profiles for the selected primary name or alias. */
     private final Button checks = new Button();
     private final Button deletion = new Button();
+    private final Button edit = new Button();
     private DirectoryLoad.State state;
     private DirectoryIndex.Row row;
 
@@ -36,6 +37,9 @@ final class DirectoryDetails extends VBox {
         items.setId("directoryDetails");
         follow.setId("directoryFollow");
         queue.setId("directoryQueue");
+        edit.setId("directoryEdit");
+        edit.managedProperty().bind(edit.visibleProperty());
+        edit.setOnAction(e -> model.edit(row, getScene().getWindow()));
         queue.managedProperty().bind(queue.visibleProperty());
         items.getSelectionModel()
                 .selectedItemProperty()
@@ -94,7 +98,7 @@ final class DirectoryDetails extends VBox {
                             && getScene() != null)
                         model.deletions.open(owner, domain, getScene().getWindow());
                 });
-        getChildren().addAll(title, status, items, new FlowPane(8, 4, follow, queue, checks, deletion));
+        getChildren().addAll(title, status, items, new FlowPane(8, 4, follow, queue, checks, edit, deletion));
     }
 
     /** Assigns distinct accessibility and test IDs for the persistent inspector tool. */
@@ -105,6 +109,7 @@ final class DirectoryDetails extends VBox {
         follow.setId("inspectorFollow");
         queue.setId("inspectorQueue");
         checks.setId("inspectorChecks");
+        edit.setId("inspectorEdit");
     }
 
     /**
@@ -127,6 +132,8 @@ final class DirectoryDetails extends VBox {
         queue.setText(model.text("dir.queue"));
         checks.setText(model.text("queueChecks"));
         checks.setVisible(value != null && value.kind() == DirectoryIndex.Kind.DOMAIN);
+        edit.setText(model.text("edit.button"));
+        edit.setVisible(value != null && model.editable(value));
         queue.setVisible(value != null && value.kind() == DirectoryIndex.Kind.DOMAIN);
         queue.setDisable(
                 model.queueLocation(value, items.getSelectionModel().getSelectedItem()) == null);
