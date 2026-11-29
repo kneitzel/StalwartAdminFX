@@ -10,7 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -28,7 +28,7 @@ final class WorkspaceFiles {
     static final List<String> NOTES = List.of("domain-note", "queue-note");
     private final Path directory;
     private final Gson json = WorkspaceJson.create();
-    private final Map<String, String> notes = new HashMap<>();
+    private final Map<String, String> notes = new ConcurrentHashMap<>();
     private Saved saved;
     private String loadError;
 
@@ -82,19 +82,19 @@ final class WorkspaceFiles {
     String loadError() { return loadError; }
 
     /**
-     * Looks up a local note.
+     * Looks up the most recently saved value without waiting for an in-flight disk write.
      * @param id configured note ID
      * @return saved text, or null if unreadable
      */
-    synchronized String note(String id) { return notes.get(id); }
+    String note(String id) { return notes.get(id); }
 
     /**
-     * Replaces a local document and updates its in-memory baseline.
+     * Replaces a local document on the workspace writer and publishes its baseline after the disk write succeeds.
      * @param id configured local note ID
      * @param text UTF-8 text to store
      * @throws IOException if saving fails
      */
-    synchronized void saveNote(String id, String text) throws IOException {
+    void saveNote(String id, String text) throws IOException {
         if (!NOTES.contains(id)) throw new IllegalArgumentException("Unknown note");
         write(id + ".txt", text);
         notes.put(id, text);

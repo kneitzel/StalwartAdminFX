@@ -60,7 +60,7 @@ final class Workspace {
     private final Messages messages;
     private final NeitzelViewDependencies dependencies;
     private final ThemeManager themes = new ThemeManager();
-    private final ExecutorService writes = Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().factory());
+    private final ExecutorService writes;
     private final Label status = new Label();
     private final DockingManager docking;
     private String theme;
@@ -74,6 +74,19 @@ final class Workspace {
      * @throws IOException if the bundled FXML layout cannot be loaded
      */
     Workspace(Stage stage, WorkspaceFiles files, Locale initialLanguage) throws IOException {
+        this(stage, files, initialLanguage, Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().factory()));
+    }
+
+    /**
+     * Opens a workspace with a dedicated serial executor for file operations.
+     * @param stage main window used by the docking manager
+     * @param files previously loaded local workspace store
+     * @param initialLanguage display language for a fresh workspace
+     * @param writes single-writer executor whose shutdown is owned by this workspace
+     * @throws IOException if the bundled FXML layout cannot be loaded
+     */
+    Workspace(Stage stage, WorkspaceFiles files, Locale initialLanguage, ExecutorService writes) throws IOException {
+        this.writes = writes;
         this.files = files;
         this.stage = stage;
         var stored = files.saved();
@@ -291,6 +304,10 @@ final class Workspace {
         var view = ViewLoader.loadWithDependencies(Workspace.class.getResource("Draft.fxml"), draft, dependencies, models);
         Dockable tab = new Dockable(new DockableId(name), view.getRoot());
         TextArea input = (TextArea) view.getRoot().lookup("#draftText");
+        var closing = docking.closingScopeProperty();
+        var editable = javafx.beans.binding.Bindings.createBooleanBinding(
+                () -> closing.get() == null || !closing.get().dockableIds().contains(tab.getId()), closing);
+        input.editableProperty().bind(editable);
         tab.setFocusTarget(() -> input);
         input.accessibleTextProperty().bind(messages.observable(name));
         var savedText = new javafx.beans.property.SimpleStringProperty(initial);
@@ -302,6 +319,8 @@ final class Workspace {
         Runnable release = () -> {
             tab.titleProperty().unbind();
             input.accessibleTextProperty().unbind();
+            input.editableProperty().unbind();
+            editable.dispose();
             dirty.dispose();
             view.close();
             models.close();
@@ -321,10 +340,8 @@ final class Workspace {
             dialog.setOnHidden(event -> {
                 if (dialog.getResult() == save) {
                     String value = draft.getText();
-                    input.setEditable(false);
                     write(() -> files.saveNote(name, value)).thenAccept(ok -> {
                         if (ok) savedText.set(value);
-                        input.setEditable(true);
                         decision.complete(ok ? CloseConsent.ALLOW : CloseConsent.VETO);
                     });
                 } else decision.complete(dialog.getResult() == discard ? CloseConsent.ALLOW : CloseConsent.VETO);

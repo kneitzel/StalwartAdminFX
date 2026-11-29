@@ -24,6 +24,8 @@ import java.nio.file.Path;
 import java.util.Locale;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -81,6 +83,7 @@ class WorkspaceTest {
         answer(fx, ButtonBar.ButtonData.CANCEL_CLOSE);
         assertInstanceOf(CloseResult.Vetoed.class, await(cancel));
         assertFalse(Files.exists(dir.resolve("domain-note.txt")));
+        assertTrue(fx.call(field::isEditable));
 
         var save = fx.call(() -> manager.requestTabClose(NOTE));
         answer(fx, ButtonBar.ButtonData.YES);
@@ -100,6 +103,52 @@ class WorkspaceTest {
         assertInstanceOf(CloseResult.Closed.class, await(discard));
         assertEquals("save only after confirmation", Files.readString(dir.resolve("domain-note.txt")));
         close(fx, window);
+    }
+
+    @Test
+    void shutdownLocksBothEditorsUntilLayoutWriteCompletes(FxFixture fx, @TempDir Path dir) throws Exception {
+        var writes = Executors.newSingleThreadExecutor();
+        var allowWrite = new CountDownLatch(1);
+        Path storage = dir.resolve("workspace");
+        var files = new WorkspaceFiles(storage);
+        Session window = fx.call(() -> {
+            Stage stage = new Stage();
+            Workspace app = new Workspace(stage, files, Locale.ENGLISH, writes);
+            stage.show();
+            return new Session(stage, app);
+        });
+        try {
+            var manager = window.app.docking();
+            var domain = fx.call(() -> (TextArea) manager.findDockable(NOTE).orElseThrow().getContent().lookup("#draftText"));
+            var queue = fx.call(() -> (TextArea) manager.findDockable(new DockableId("queue-note"))
+                    .orElseThrow().getContent().lookup("#draftText"));
+            writes.submit(() -> allowWrite.await(10, TimeUnit.SECONDS));
+            fx.run(() -> domain.setText("keep on failure"));
+            var pending = fx.call(manager::requestMainWindowClose);
+            answer(fx, ButtonBar.ButtonData.NO);
+            fx.run(() -> {
+                assertFalse(pending.toCompletableFuture().isDone());
+                assertFalse(domain.isEditable());
+                assertFalse(queue.isEditable());
+            });
+            Files.createFile(storage);
+            allowWrite.countDown();
+            assertInstanceOf(CloseResult.Canceled.class, await(pending));
+            fx.run(() -> {
+                assertTrue(domain.isEditable());
+                assertTrue(queue.isEditable());
+                assertEquals("keep on failure", domain.getText());
+            });
+            Files.delete(storage);
+            var retry = fx.call(manager::requestMainWindowClose);
+            answer(fx, ButtonBar.ButtonData.YES);
+            assertInstanceOf(CloseResult.Closed.class, await(retry));
+            assertEquals("keep on failure", Files.readString(storage.resolve("domain-note.txt")));
+        } finally {
+            allowWrite.countDown();
+            fx.run(window.stage::hide);
+            writes.shutdownNow();
+        }
     }
 
     private MenuItem command(Session window, String id) {
