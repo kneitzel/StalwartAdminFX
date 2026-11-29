@@ -6,10 +6,13 @@ import java.util.regex.Pattern;
 
 /** Persistent, identity-scoped directory location. Layout IDs contain opaque identifiers. */
 final class DirectoryLocation {
+    /** Accepts canonical lowercase UUID components used in editor addresses. */
     private static final String UUID_PATTERN = "[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}";
+    /** Recognizes the profile namespace and opaque directory object identifier. */
     private static final Pattern DETAIL =
             Pattern.compile("directory-(?:" + UUID_PATTERN + "-){3}" + UUID_PATTERN);
 
+    /** Keeps directory address construction behind the static factories. */
     private DirectoryLocation() {}
 
     /**

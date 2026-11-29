@@ -38,12 +38,19 @@ final class BrowserLogin implements AutoCloseable {
         }
     }
 
+    /** Entropy source for independent state and PKCE tokens. */
     private static final SecureRandom RANDOM = new SecureRandom();
+    /** Nonce that binds the redirect to this browser login. */
     private final String state = randomToken();
+    /** PKCE secret presented when exchanging the authorization code. */
     private final String verifier = randomToken();
+    /** Completes with the callback grant or a login failure. */
     private final CompletableFuture<Grant> result = new CompletableFuture<>();
+    /** Loopback endpoint receiving this login's redirect. */
     private final HttpServer listener;
+    /** Registered redirect URI including the allocated listener port. */
     private final URI callback;
+    /** Browser destination carrying the state and code challenge. */
     private final URI authorizationUri;
 
     /**

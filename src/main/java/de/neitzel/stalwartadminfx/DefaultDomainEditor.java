@@ -17,24 +17,51 @@ import java.util.function.Supplier;
 
 /** Identity-scoped settings editor for explicitly confirmed changes to Stalwart's default domain. */
 final class DefaultDomainEditor {
+    /** Docking address containing the expected profile namespace. */
     private final String location;
+    /** Localizes domain choices, actions and progress messages. */
     private final Messages messages;
+    /** Provides authenticated transport for the bound profile. */
     private final ProfileSessions sessions;
+    /** Observed session whose changes invalidate the current preview. */
     private final ReadOnlyObjectProperty<ProfileSessions.Context> context;
+    /** Reloads the directory after a confirmed change. */
     private final Runnable refreshDirectory;
+    /** Root of the docked settings form. */
     private final VBox content = new VBox(8);
-    private final Label original = new Label(), status = new Label();
+    /** Displays the last observed default domain. */
+    private final Label original = new Label();
+    /** Displays the translated read or write outcome. */
+    private final Label status = new Label();
+    /** Selects a replacement from the loaded registry domains. */
     private final ComboBox<String> target = new ComboBox<>();
+    /** Records explicit approval of the proposed replacement. */
     private final CheckBox confirm = new CheckBox();
-    private final Button apply = new Button(), refresh = new Button();
+    /** Starts the confirmed write and readback. */
+    private final Button apply = new Button();
+    /** Requests a fresh configuration snapshot. */
+    private final Button refresh = new Button();
+    /** Settings tab installed in the docking manager. */
     private final Dockable dock;
+    /** Rebinds the form whenever the authenticated identity changes. */
     private final InvalidationListener sessionChanged = ignored -> bind();
+    /** Renders labels and messages in the newly selected language. */
     private final InvalidationListener languageChanged = ignored -> render();
+    /** Profile identity that supplied the displayed snapshot. */
     private ProfileSessions.Context owner;
+    /** Backend bound to the current editor revision. */
     private DefaultDomainBackend service;
+    /** Token used to discard results from prior bindings. */
     private volatile long revision;
-    private boolean busy, ready;
-    private String before, message = "profile.locked";
+    /** Whether a read or write currently owns the form. */
+    private boolean busy;
+    /** Whether the current snapshot can be used for a proposal. */
+    private boolean ready;
+    /** Last observed default-domain identifier used for comparison. */
+    private String before;
+    /** Translation key for the latest editor outcome. */
+    private String message = "profile.locked";
+    /** Display names keyed by each candidate domain's registry ID. */
     private Map<String, String> names = Map.of();
 
     /**
@@ -143,6 +170,11 @@ final class DefaultDomainEditor {
         confirm.setSelected(false);
         message = "defaultDomain.loading";
         render();
+        /**
+         * Carries one background read back to the active editor revision.
+         * @param current observed default-domain ID
+         * @param choices eligible domain IDs mapped to display names
+         */
         record Snapshot(String current, Map<String, String> choices) {}
         run(
                 () -> new Snapshot(backend.current(), backend.choices()),

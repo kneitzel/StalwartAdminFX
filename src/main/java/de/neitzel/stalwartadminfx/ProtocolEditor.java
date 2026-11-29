@@ -14,6 +14,8 @@ import java.util.function.Supplier;
 
 /** Edits one non-secret diagnostic endpoint without initiating a measurement. */
 final class ProtocolEditor {
+
+    /** Groups the modal protocol-target editor entry points. */
     private ProtocolEditor() {}
 
     /**

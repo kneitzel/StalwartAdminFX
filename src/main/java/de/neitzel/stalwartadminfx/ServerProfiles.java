@@ -8,9 +8,13 @@ import java.util.*;
 
 /** Persists profile metadata separately from editor layouts and credentials. */
 final class ServerProfiles {
+    /** Path of the persisted profile catalog. */
     private final Path file;
+    /** Codec for public server profile metadata. */
     private final Gson json = new Gson();
+    /** Configured profiles in display order, keyed by stable ID. */
     private final Map<UUID, ServerProfile> profiles = new LinkedHashMap<>();
+    /** Immutable profile list published to readers. */
     private volatile List<ServerProfile> snapshot;
 
     /**

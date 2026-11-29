@@ -22,18 +22,35 @@ import java.util.function.Function;
 
 /** Paged, sortable directory grid with global address and owner search over confirmed records. */
 final class DirectoryBrowser extends VBox implements AutoCloseable {
+    /** Coordinates directory refresh, actions and profile-scoped navigation. */
     private final DirectoryWorkspace model;
+    /** Identity whose visible rows may be searched and opened. */
     private final ProfileSessions.Context owner;
+    /** Debounces changes to the local directory search. */
     private final PauseTransition typing = new PauseTransition(Duration.millis(120));
+    /** Runs row queries away from the JavaFX application thread. */
     private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
+    /** Accepts text for matching visible directory records and actions. */
     private final TextField search = new TextField();
+    /** Restricts the query to the selected directory row type. */
     private final ComboBox<String> kind = new ComboBox<>();
-    private final Button open = new Button(), refresh = new Button(), cancel = new Button();
+    /** Opens the selected result in its profile-scoped editor. */
+    private final Button open = new Button();
+    /** Requests a fresh registry snapshot. */
+    private final Button refresh = new Button();
+    /** Stops the running directory load. */
+    private final Button cancel = new Button();
+    /** Shows source, progress and completeness of the directory load. */
     private final Label progress = new Label();
+    /** Opens a new directory-object proposal. */
     private final Button create = new Button();
+    /** Paged result control for the filtered directory snapshot. */
     private DataGrid<String, DirectoryIndex.Row> grid;
+    /** Current directory lookup used by asynchronous row queries. */
     private volatile DirectoryIndex index;
+    /** Immutable row set captured for background filtering and sorting. */
     private volatile List<DirectoryIndex.Row> snapshot = List.of();
+    /** Locale used for translated labels and search comparisons. */
     private Locale locale;
 
     /**

@@ -9,6 +9,8 @@ import java.util.Properties;
 
 /** Configures origin-verified TLS and deadline-bounded socket operations for Angus Mail. */
 final class MailTransports {
+
+    /** Groups the transport factories used by mail measurements. */
     private MailTransports() {}
 
     /**

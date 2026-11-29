@@ -32,31 +32,51 @@ import java.util.concurrent.CompletionStage;
 
 /** Presents manual runs, profile retention and per-phase evidence for the selected run. */
 final class OperationsView extends VBox implements AutoCloseable {
+    /** Serializes commands and supplies the persisted diagnostic history. */
     private final CheckSession checks;
+    /** Publishes changes to the operator's selected language. */
     private final Localizer language;
+    /** Translates check outcomes, durations and action labels. */
     private final Messages messages;
+    /** Selects a configured or historical check profile. */
     private final ComboBox<CheckSession.Profile> profiles = new ComboBox<>();
+    /** Stable identity used when reading and updating the selected profile. */
     private UUID profileId = CheckSession.LOCAL;
+    /** Revision used to reject stale asynchronous history reads. */
     private long revision;
+    /** Suppresses UI callbacks during model-driven control updates. */
     private boolean updating;
+    /** Last confirmed retention setting for the current profile, in days. */
     private int confirmedDays = 30;
+    /** Lists retained manual and scheduled executions. */
     private final ListView<CheckRun> runs = new ListView<>();
+    /** Shows the phases and evidence of the selected run. */
     private final Label details = new Label();
+    /** Reports failures while reading history or issuing commands. */
     private final Label error = new Label();
     /** Separately reports loss of the optional runner journal while local operations stay available. */
     private final Label runnerSource = new Label();
+    /** Starts a manual run of the selected target. */
     private final Button start = new Button();
+    /** Opens the editor for the selected network or mail target. */
     private final Button editTarget = new Button();
+    /** Requests cancellation of the selected active run. */
     private final Button cancel = new Button();
+    /** Edits how many days this profile retains completed runs. */
     private final Spinner<Integer> retention = new Spinner<>(1, 3650, 30);
+    /** Schedules periodic history refreshes for the visible panel. */
     private final Timeline polling = new Timeline(new KeyFrame(Duration.seconds(1), event -> refresh()));
+    /** Redraws localized check information after a language change. */
     private final ChangeListener<Locale> localeListener = (observable, before, after) -> {
         profiles.setConverter(profileNames());
         runs.refresh();
         showDetails();
     };
+    /** Whether a history read is already outstanding. */
     private boolean reading;
+    /** Whether disposal has disabled callbacks and refreshes. */
     private boolean closed;
+    /** Newly started run to select on the next history refresh. */
     private UUID preferredRun;
 
     /**

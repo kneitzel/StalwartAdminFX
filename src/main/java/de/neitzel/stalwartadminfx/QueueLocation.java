@@ -24,37 +24,9 @@ record QueueLocation(String namespace, Kind kind, String value) {
         MESSAGE
     }
 
-    /**
-     * Identifies the profile, identity and account which owns this view.
-     *
-     * @return authenticated namespace owning this view
-     */
-    @Override
-    public String namespace() {
-        return namespace;
-    }
-
-    /**
-     * Identifies the view represented by this address.
-     *
-     * @return overview, domain or individual message view
-     */
-    @Override
-    public Kind kind() {
-        return kind;
-    }
-
-    /**
-     * Returns the stable value associated with this queue address.
-     *
-     * @return domain, original message ID, or an empty string for the ordinary list
-     */
-    @Override
-    public String value() {
-        return value;
-    }
-
+    /** Lowercase UUID syntax shared by the profile and identity address components. */
     private static final String UUID = "[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}";
+    /** Parses queue docking addresses before resolving them against the active session. */
     private static final Pattern ADDRESS =
             Pattern.compile(
                     "server-("

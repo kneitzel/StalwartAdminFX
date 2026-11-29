@@ -32,11 +32,17 @@ final class WorkspaceFiles {
 
     /** Stable dockable IDs for the two locally persisted note editors. */
     static final List<String> NOTES = List.of("domain-note", "queue-note");
+    /** Absolute application configuration directory. */
     private final Path directory;
+    /** Codec supporting the versioned layout and typed docking identifiers. */
     private final Gson json = WorkspaceJson.create();
+    /** In-memory note text indexed by stable dockable ID. */
     private final Map<String, String> notes = new ConcurrentHashMap<>();
+    /** Validated profile catalog, or null when its file could not be loaded. */
     private ServerProfiles profiles;
+    /** Last loaded layout and preferences, or null for a fresh workspace. */
     private Saved saved;
+    /** Diagnostic from loading workspace state, or null on success. */
     private String loadError;
 
     /**

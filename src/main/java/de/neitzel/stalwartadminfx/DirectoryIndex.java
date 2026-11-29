@@ -98,15 +98,25 @@ final class DirectoryIndex {
         boolean queueAllowed;
     }
 
+    /** Rows keyed by their type-qualified in-memory identities in insertion order. */
     private final Map<String, Row> rows = new LinkedHashMap<>();
+    /** Maps opaque editor identifiers back to accessible directory objects. */
     private final Map<String, Row> editors = new HashMap<>();
+    /** Maps folded primary and alias domain names to their registry IDs. */
     private final Map<String, String> domainNames = new HashMap<>();
+    /** Maps normalized addresses to candidate identities for relationship resolution. */
     private final Map<String, Set<String>> addresses = new HashMap<>();
+    /** Indexes directory objects by the domain to which they belong. */
     private final Map<String, List<Row>> domainRows = new HashMap<>();
+    /** Indexes aliases and other owned rows by owner identity. */
     private final Map<String, List<Row>> owned = new HashMap<>();
+    /** Indexes visible member accounts by their group identity. */
     private final Map<String, List<Row>> members = new HashMap<>();
+    /** Current default-domain registry identifier, when known. */
     private final String defaultDomain;
+    /** Whether the server settings were available in this snapshot. */
     private final boolean settingsKnown;
+    /** Stable iteration order for search and paged display. */
     private final List<Row> snapshot;
 
     /**

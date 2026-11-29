@@ -7,21 +7,31 @@ import javafx.scene.layout.*;
 
 /** Virtualized directory inspector and editor with keyboard-accessible relationship navigation. */
 final class DirectoryDetails extends VBox {
+    /** Provides translations and profile-scoped actions for the selected object. */
     private final DirectoryWorkspace model;
-    private final Label title = new Label(), status = new Label();
+    /** Caption of the selected directory object. */
+    private final Label title = new Label();
+    /** Reports lookup or access status to the operator. */
+    private final Label status = new Label();
+    /** Lists fields and navigable relationships of the selected row. */
     private final ListView<DirectoryIndex.Detail> items = new ListView<>();
+    /** Opens the object referenced by the selected detail. */
     private final Button follow = new Button();
 
     /** Opens the queue for the current primary DNS name or selected alias. */
     private final Button queue = new Button();
 
-
     /** Opens check profiles for the selected primary name or alias. */
     private final Button checks = new Button();
+    /** Opens setup evidence for the selected domain. */
     private final Button setup = new Button();
+    /** Opens the selected domain's deletion preview. */
     private final Button deletion = new Button();
+    /** Opens a proposed patch for the selected object. */
     private final Button edit = new Button();
+    /** Load state that supplied the selected object's details. */
     private DirectoryLoad.State state;
+    /** Currently inspected directory row, or null before selection. */
     private DirectoryIndex.Row row;
 
     /**

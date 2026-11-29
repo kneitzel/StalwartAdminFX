@@ -1,5 +1,7 @@
 package de.neitzel.stalwartadminfx;
 
+import lombok.RequiredArgsConstructor;
+
 import de.neitzel.fx.docking.Dockable;
 import de.neitzel.fx.docking.DockableId;
 import de.neitzel.fx.i18n.Localizer;
@@ -22,6 +24,7 @@ import java.util.regex.Pattern;
  */
 final class ProfileNavigation extends VBox implements AutoCloseable {
     /** Server areas available with independent effective permissions. */
+    @RequiredArgsConstructor
     enum Area {
         /** Area for effective directory permissions. */
         DIRECTORY("openDirectory", "sysDomainQuery"),
@@ -35,41 +38,50 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
 
         /** Required Stalwart query permission. */
         final String permission;
-
-        /**
-         * Associates a localized command with its effective Stalwart query permission.
-         *
-         * @param key command and message ID
-         * @param permission server permission
-         */
-        Area(String key, String permission) {
-            this.key = key;
-            this.permission = permission;
-        }
     }
 
+    /** Recognizes canonical server-area docking addresses. */
     private static final Pattern AREA_ID =
             Pattern.compile(
                     "server-(?:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}-){3}(?:DIRECTORY|QUEUE|SETTINGS)");
+    /** Shares the session-scoped directory across navigation actions. */
     private final DirectoryWorkspace directory;
+    /** Stores the configured servers and their public metadata. */
     private final ServerProfiles catalog;
+    /** Localizes profile actions and session diagnostics. */
     private final Messages messages;
+    /** Publishes changes to the workbench language. */
     private final Localizer language;
+    /** Serializes profile changes away from the application thread. */
     private final Executor writes;
+    /** Manages authenticated identity and profile transport lifetimes. */
     private final ProfileSessions sessions;
+    /** Observable authenticated identity exposed to docked views. */
     private final SimpleObjectProperty<ProfileSessions.Context> context =
             new SimpleObjectProperty<>();
+    /** Selects the server profile to connect or edit. */
     private final ComboBox<ServerProfile> profiles = new ComboBox<>();
+    /** Accepts a transient API key for the selected profile. */
     private final PasswordField key = new PasswordField();
+    /** Controls whether credentials may be saved in the OS keyring. */
     private final CheckBox remember = new CheckBox();
+    /** Starts authentication for the selected profile. */
     private final Button connect;
+    /** Ends the active authenticated session. */
     private final Button logout;
+    /** Requests an update of the active profile's connection state. */
     private final Button refresh;
+    /** Opens the selected profile's settings. */
     private final Button edit;
+    /** Shows the localized connection and identity state. */
     private final Label connection = new Label();
+    /** Translation key for the most recent connection outcome. */
     private String statusKey = "profile.offline";
+    /** Whether a login operation owns the navigation controls. */
     private boolean connecting;
+    /** Whether navigation has been disposed. */
     private boolean closed;
+    /** Revision used to reject stale connection completions. */
     private long revision;
 
     /**

@@ -82,11 +82,17 @@ final class DeletionPlan {
         }
     }
 
+    /** Registry ID of the domain under review. */
     private final String domain;
+    /** Directory load state used to assess completeness and revision guards. */
     private final DirectoryLoad.State snapshot;
+    /** Lookup of objects and relationships captured for this preview. */
     private final DirectoryIndex index;
+    /** Checks effective permissions for the proposed registry operations. */
     private final Predicate<String> rights;
+    /** Dependency-ordered effects visible in the preview. */
     private final List<Step> steps;
+    /** Whether the domain is protected against deletion. */
     private final boolean protectedDomain;
 
     /**

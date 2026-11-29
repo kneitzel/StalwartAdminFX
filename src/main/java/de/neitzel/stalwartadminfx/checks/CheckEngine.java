@@ -35,27 +35,23 @@ public final class CheckEngine implements AutoCloseable {
             Objects.requireNonNull(id);
             Objects.requireNonNull(completion);
         }
-
-        /**
-         * Identifies the execution controlled by this handle.
-         * @return unique run identifier
-         */
-        public UUID id() { return id; }
-
-        /**
-         * Observes completion after resource cleanup and journal publication.
-         * @return terminal checkpoint or an exceptional journal failure
-         */
-        public CompletionStage<CheckRun> completion() { return completion; }
     }
 
+    /** Terminal checkpoints awaiting a successful journal retry. */
     private final Map<UUID, CheckRun> pending = new HashMap<>();
+    /** Public identifier of the observation point, or null for the desktop. */
     private final String measurementId;
+    /** Time source for persisted checkpoints and deadline comparisons. */
     private final Clock clock;
+    /** Exclusive durable store for checkpoints and per-profile retention. */
     private final CheckHistory journal;
+    /** Executions that still own a worker or require cleanup, keyed by run ID. */
     private final Map<UUID, Execution> active = new HashMap<>();
+    /** Schedules deadline interrupts independently of the probe workers. */
     private final ScheduledThreadPoolExecutor timer = new ScheduledThreadPoolExecutor(1, Thread.ofPlatform().daemon().factory());
+    /** Whether the journal has been released. */
     private boolean closed;
+    /** Whether shutdown has begun and new runs must be rejected. */
     private boolean closing;
 
     /**
@@ -188,12 +184,19 @@ public final class CheckEngine implements AutoCloseable {
 
     /** Coordinates one worker, including its deadline and terminal publication. */
     private final class Execution implements Runnable {
+        /** Latest checkpoint for this worker's run. */
         private CheckRun run;
+        /** Ordered probes and time budget captured when execution starts. */
         private final CheckPlan plan;
+        /** Signals the terminal checkpoint after cleanup and publication. */
         private final CompletableFuture<CheckRun> done = new CompletableFuture<>();
+        /** Interruptible thread executing this plan's probes. */
         private final Thread worker;
+        /** Scheduled stop at the absolute run deadline. */
         private ScheduledFuture<?> timeout;
+        /** First requested stop reason, or null while execution may proceed. */
         private Status stopped;
+        /** Whether the worker is inside an interruptible measurement. */
         private boolean measuring;
 
         /**

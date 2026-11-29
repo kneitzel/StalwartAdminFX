@@ -57,26 +57,55 @@ final class DomainSetupWindow {
      */
     record Inputs(InetSocketAddress dns, String host, int port, String address, int warningDays) {}
 
+    /** Supplies current directory state and localized setup actions. */
     private final DirectoryWorkspace model;
+    /** Provides authenticated registry access for this setup window. */
     private final ProfileSessions sessions;
+    /** Session identity that supplied the selected domain. */
     private final ProfileSessions.Context owner;
-    private final String id, name;
+    /** Stable registry ID of the domain under inspection. */
+    private final String id;
+    /** Domain name used in proposed records and network checks. */
+    private final String name;
+    /** Restores navigation to the originating directory view. */
     private final Runnable back;
+    /** Window hosting the setup records and check controls. */
     private final Stage stage = new Stage();
+    /** Lists proposed DNS records with their observed evidence. */
     private final ListView<Row> rows = new ListView<>();
-    private final TextArea detail = new TextArea(), metadata = new TextArea();
-    private final TextField resolver = new TextField(),
-            dnsPort = new TextField(),
-            tlsHost = new TextField(),
-            tlsPort = new TextField("465"),
-            tlsAddress = new TextField(),
-            days = new TextField("30");
-    private final Button run = new Button(), one = new Button(), reload = new Button();
+    /** Shows the selected record's proposed and observed values. */
+    private final TextArea detail = new TextArea();
+    /** Shows registry metadata associated with the selected domain. */
+    private final TextArea metadata = new TextArea();
+    /** Accepts an optional DNS resolver override. */
+    private final TextField resolver = new TextField();
+    /** Accepts the port used for that DNS resolver. */
+    private final TextField dnsPort = new TextField();
+    /** Accepts the TLS listener hostname used for certificate verification. */
+    private final TextField tlsHost = new TextField();
+    /** Accepts the target port for the TLS check. */
+    private final TextField tlsPort = new TextField("465");
+    /** Accepts an optional listener address override. */
+    private final TextField tlsAddress = new TextField();
+    /** Accepts the certificate-expiry warning threshold in days. */
+    private final TextField days = new TextField("30");
+    /** Runs the checks for the displayed setup. */
+    private final Button run = new Button();
+    /** Runs the check for a single selected record. */
+    private final Button one = new Button();
+    /** Reloads the proposed settings from the registry. */
+    private final Button reload = new Button();
+    /** Displays the latest progress or setup outcome. */
     private final Label status = new Label();
+    /** Refreshes the metadata display after directory changes. */
     private final InvalidationListener registryChanged = ignored -> metadata();
+    /** Interruptible background thread carrying out the active check. */
     private volatile Thread worker;
+    /** Revision used to suppress results from a superseded check. */
     private long generation;
+    /** Whether the registry proposal has been loaded. */
     private boolean loaded;
+    /** Translation key describing the latest proposal state. */
     private String proposalState = "setup.notRun";
 
     /**

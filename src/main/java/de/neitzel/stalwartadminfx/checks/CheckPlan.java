@@ -15,6 +15,7 @@ import java.util.regex.Pattern;
  * @param steps ordered measurements, ending at the first unsuccessful finding
  */
 public record CheckPlan(UUID profile, String target, Duration timeout, List<Step> steps) {
+    /** Public alias grammar shared by target and stage names stored in history. */
     private static final Pattern ALIAS = Pattern.compile("[a-z][a-z0-9-]{0,63}");
 
     /**
@@ -34,30 +35,6 @@ public record CheckPlan(UUID profile, String target, Duration timeout, List<Step
         steps = List.copyOf(steps);
         if (steps.isEmpty()) throw new IllegalArgumentException("A plan needs at least one step");
     }
-
-    /**
-     * Identifies the profile owning each execution.
-     * @return stable profile identifier
-     */
-    public UUID profile() { return profile; }
-
-    /**
-     * Identifies the planned measurement target.
-     * @return public target alias
-     */
-    public String target() { return target; }
-
-    /**
-     * Specifies the budget shared by every step.
-     * @return positive run duration at millisecond precision
-     */
-    public Duration timeout() { return timeout; }
-
-    /**
-     * Defines the ordered diagnostics to perform.
-     * @return immutable list of configured steps
-     */
-    public List<Step> steps() { return steps; }
 
     /**
      * Validates public aliases used in stored checkpoints.
@@ -129,16 +106,6 @@ public record CheckPlan(UUID profile, String target, Duration timeout, List<Step
             evidence = evidence == null ? "" : evidence.replaceAll("[\\p{Cntrl}\\p{Cf}]", " ");
             if (evidence.length() > 1024) evidence = evidence.substring(0,1023) + "…";
         }
-        /**
-         * Identifies the observed condition.
-         * @return the classified outcome of this measurement
-         */
-        @Override public Finding finding() { return finding; }
-        /**
-         * Supplies an optional display value for the journal.
-         * @return the bounded, sanitized public result
-         */
-        @Override public String evidence() { return evidence; }
     }
 
     /** Adapter supplying a typed result with selected public technical evidence. */
@@ -175,23 +142,5 @@ public record CheckPlan(UUID profile, String target, Duration timeout, List<Step
             Objects.requireNonNull(point);
             Objects.requireNonNull(probe);
         }
-
-        /**
-         * Identifies this step in the recorded history.
-         * @return public step alias
-         */
-        public String name() { return name; }
-
-        /**
-         * Identifies where the probe observes its target.
-         * @return configured measurement point
-         */
-        public Point point() { return point; }
-
-        /**
-         * Supplies the in-memory measurement implementation.
-         * @return interruptible operation for this step
-         */
-        public Probe probe() { return probe; }
     }
 }

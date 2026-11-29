@@ -9,10 +9,19 @@ import java.util.function.Consumer;
  * @param <T> immutable observation frame type
  */
 final class TelemetryInbox<T> {
+    /** Snapshots waiting for delivery on the UI thread. */
     private final ArrayDeque<T> waiting = new ArrayDeque<>();
+    /** Schedules a drain on the consumer's event thread. */
     private final Consumer<Runnable> dispatch;
+    /** Receives a batch together with any overflow indication. */
     private final BiConsumer<Boolean,List<T>> accept;
-    private boolean scheduled, lost, closed;
+    /** Whether a drain callback is already scheduled. */
+    private boolean scheduled;
+    /** Whether earlier observations were discarded because the buffer was full. */
+    private boolean lost;
+    /** Whether this inbox has stopped accepting observations. */
+    private boolean closed;
+    /** Maximum observations retained between UI drains. */
     private final int limit;
 
     /**

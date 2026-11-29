@@ -49,12 +49,19 @@ import java.util.function.Function;
  * Inspect-only queue list or recipient editor whose contents belong to one authenticated namespace.
  */
 final class QueuePanel implements AutoCloseable {
+    /** Maximum number of queued messages requested per page. */
     private static final int PAGE_SIZE = 25;
+    /** Decoded address binding this panel to its profile and optional queue object. */
     private final QueueLocation location;
+    /** Publishes identity changes that invalidate loaded queue data. */
     private final ObservableValue<ProfileSessions.Context> context;
+    /** Checks session ownership before resolving a management read. */
     private final ProfileSessions sessions;
+    /** Publishes workbench language changes. */
     private final Localizer language;
+    /** Localizes queue columns, actions and operation outcomes. */
     private final Messages messages;
+    /** Opens a canonical queue detail editor. */
     private final Consumer<String> open;
 
     /** Opens the directory with the identity that supplied the selected recipient. */
@@ -62,27 +69,49 @@ final class QueuePanel implements AutoCloseable {
     /** Opens check profiles matching a verified envelope domain. */
     private final BiConsumer<ProfileSessions.Context, String> diagnostic;
 
+    /** Owns MVVM bindings for this dockable until disposal. */
     private final ViewModelContext models = new ViewModelContext();
+    /** FXML content loaded with the queue document and its dependencies. */
     private final LoadedView view;
+    /** Container for the queue controls and the active table. */
     private final VBox root;
+    /** Displays the panel's access and load state. */
     private final Label access;
+    /** Accepts the recipient substring applied by an explicit search. */
     private final TextField filter;
+    /** Opens passive observations associated with the current message. */
     private final Button eventsButton = new Button();
+    /** Requests a new server read for the current view. */
     private final Button refresh;
+    /** Applies the recipient search using the current input. */
     private final Button search;
+    /** Moves to the preceding page of queued messages. */
     private final Button previous = new Button();
+    /** Moves to the following page of queued messages. */
     private final Button next = new Button();
+    /** Displays the current page of queue messages. */
     private final TableView<QueuedMessage> messagesTable = new TableView<>();
+    /** Displays per-recipient outcomes for the selected message. */
     private final TableView<Map.Entry<String, QueuedRecipient>> recipientTable = new TableView<>();
+    /** Clears cached rows when the authenticated identity changes. */
     private final InvalidationListener sessionChange = ignored -> reset();
+    /** Refreshes localized columns and messages on language changes. */
     private final InvalidationListener localeChange = ignored -> translate();
+    /** Current management read, retained for cancellation. */
     private ManagementRead<?> pending;
+    /** Queue IDs returned by the most recent successful query. */
     private List<String> ids = List.of();
+    /** Verified message supplying the current recipient detail view. */
     private QueuedMessage detail;
+    /** Translation key describing the current read or access state. */
     private String status = "profile.locked";
+    /** Formatting arguments captured for the current status message. */
     private Object[] statusArgs = {};
+    /** Zero-based index into the current result pages. */
     private int page;
+    /** Revision used to reject superseded asynchronous results. */
     private long generation;
+    /** Whether this dockable has released its bindings and listeners. */
     private boolean closed;
 
     /**
@@ -149,6 +178,7 @@ final class QueuePanel implements AutoCloseable {
     }
 
     /**
+     * Classifies the decoded queue location.
      * @return whether this dockable displays the recipients of a single queue object
      */
     private boolean isDetail() {
@@ -424,6 +454,7 @@ final class QueuePanel implements AutoCloseable {
     }
 
     /**
+     * Resolves the identity authorized for this dockable.
      * @return current session only when all profile, identity and account namespace components
      *     match
      */
@@ -554,6 +585,7 @@ final class QueuePanel implements AutoCloseable {
     }
 
     /**
+     * Computes the navigation range for the current query.
      * @return count of visible pages of IDs in the current server-side result
      */
     private int pages() {

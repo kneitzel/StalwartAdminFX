@@ -1,5 +1,8 @@
 package de.neitzel.stalwartadminfx;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
 import de.neitzel.fx.i18n.Messages;
 
 import javafx.application.Platform;
@@ -14,6 +17,7 @@ import javafx.stage.Window;
 import java.util.*;
 
 /** Owns at most one model and one deletion preview per authenticated namespace and domain. */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class DeletionWindows implements AutoCloseable {
     /**
      * Identifies a history retained only in the running process.
@@ -23,23 +27,14 @@ final class DeletionWindows implements AutoCloseable {
      */
     private record Key(String namespace, String domain) {}
 
+    /** Provides the identity and transport used by each deletion workflow. */
     private final ProfileSessions sessions;
+    /** Localizes action rows and workflow outcomes. */
     private final Messages messages;
+    /** Refreshes the directory after registry changes. */
     private final Runnable reload;
+    /** Open deletion windows indexed by profile and domain identity. */
     private final Map<Key, Entry> entries = new HashMap<>();
-
-    /**
-     * Creates a set of deletion previews for one workbench.
-     *
-     * @param sessions active session service
-     * @param messages localized workbench labels
-     * @param reload refreshes directory tabs after a pass
-     */
-    DeletionWindows(ProfileSessions sessions, Messages messages, Runnable reload) {
-        this.sessions = sessions;
-        this.messages = messages;
-        this.reload = reload;
-    }
 
     /**
      * Opens or focuses the existing modeless preview for a domain. Opening performs reads only.
@@ -103,17 +98,29 @@ final class DeletionWindows implements AutoCloseable {
         /** Creates an empty holder before the first authenticated preview. */
         private Entry() {}
 
+        /** Deletion workflow represented by this window. */
         DomainDeletion run;
+        /** Identity authorized to act on this domain. */
         ProfileSessions.Context owner;
+        /** Window that owns the preview and action controls. */
         Stage window;
+        /** Domain caption shown in the title bar. */
         String title;
+        /** Displays the translated workflow state and reason. */
         final Label report = new Label();
+        /** Shows dependencies, selections and completion states in execution order. */
         final ListView<DomainDeletion.Row> rows = new ListView<>();
-        final Button all = new Button(),
-                none = new Button(),
-                read = new Button(),
-                start = new Button(),
-                stop = new Button();
+        /** Selects all currently eligible effects. */
+        final Button all = new Button();
+        /** Clears optional effects from the proposed pass. */
+        final Button none = new Button();
+        /** Reads a fresh preview before resuming work. */
+        final Button read = new Button();
+        /** Starts the confirmed deletion pass. */
+        final Button start = new Button();
+        /** Requests a stop between effects. */
+        final Button stop = new Button();
+        /** Refreshes the rendered preview when the language changes. */
         final InvalidationListener locale = unused -> render(run.view());
 
         /**
@@ -135,6 +142,7 @@ final class DeletionWindows implements AutoCloseable {
             rows.setCellFactory(
                     v ->
                             new ListCell<>() {
+                                /** Changes the selection of the effect currently displayed by this reusable cell. */
                                 final CheckBox mark = new CheckBox();
 
                                 {

@@ -1,5 +1,8 @@
 package de.neitzel.stalwartadminfx;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
 import de.neitzel.net.jmap.core.JmapQuery;
 import de.neitzel.net.jmap.core.JmapReadResult.Status;
 import de.neitzel.net.jmap.stalwart.directory.*;
@@ -13,6 +16,7 @@ import java.util.function.Consumer;
  * Loads one global directory index from independently authorized sources for an authenticated
  * identity.
  */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class DirectoryLoad {
     /**
      * Progress and coverage published to the FX thread with an immutable index.
@@ -38,30 +42,30 @@ final class DirectoryLoad {
             boolean cancelled,
             java.time.Instant observedAt) {}
 
+    /** Provides registry access while the captured identity remains active. */
     private final ProfileSessions sessions;
+    /** Identity whose rights determine the contents of this load. */
     private final ProfileSessions.Context owner;
+    /** Receives progress and complete or partial directory snapshots. */
     private final Consumer<State> update;
+    /** Accumulated registry objects used to build the directory index. */
     private final DirectoryIndex.Data data = new DirectoryIndex.Data();
+    /** Per-source reasons why the directory snapshot is incomplete. */
     private final Map<String, String> issues = new LinkedHashMap<>();
+    /** Per-source state tokens retained for guarded operations. */
     private final Map<String, String> revisions = new LinkedHashMap<>();
+    /** Most recently published lookup over the accumulated objects. */
     private DirectoryIndex index = new DirectoryIndex(data);
+    /** Whether subsequent callbacks must stop advancing the load. */
     private volatile boolean cancelled;
+    /** Cancellation hook for the currently active registry read. */
     private Runnable active;
+    /** Registry source currently reported in progress updates. */
     private String source;
-    private int loaded, total;
-
-    /**
-     * Creates the loader for one session generation.
-     *
-     * @param sessions workbench session guard
-     * @param owner authenticated context
-     * @param update recipient for immutable progress and results on the worker thread
-     */
-    DirectoryLoad(ProfileSessions sessions, ProfileSessions.Context owner, Consumer<State> update) {
-        this.sessions = sessions;
-        this.owner = owner;
-        this.update = update;
-    }
+    /** Number of objects reported as loaded for the active source. */
+    private int loaded;
+    /** Total objects reported for the active source. */
+    private int total;
 
     /** Starts one sequential scan on a virtual thread. */
     void start() {
@@ -316,7 +320,6 @@ final class DirectoryLoad {
     /**
      * Publishes an immutable snapshot of source progress.
      *
-     * @param revisions last verified per-collection Get states, when supplied by this server
      * @param done whether the scan has reached its terminal state
      */
     private void publish(boolean done) {

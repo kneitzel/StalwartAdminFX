@@ -11,7 +11,9 @@ import java.util.*;
 
 /** Owns an authenticated IMAP connection and selects exactly one read-only folder. */
 final class Inbox implements AutoCloseable {
+    /** Connected mail store released when the observation ends. */
     private final Store store;
+    /** Selected IMAP folder used for candidate lookup and verification. */
     private final Folder folder;
 
     /**

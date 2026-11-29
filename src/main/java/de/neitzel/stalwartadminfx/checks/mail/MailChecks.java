@@ -13,6 +13,8 @@ import java.util.*;
  * Starts a single, non-retrying submission with separate sender, acceptance and receipt evidence.
  */
 public final class MailChecks {
+
+    /** Provides stateless assembly of mail-delivery check plans. */
     private MailChecks() {}
 
     /**

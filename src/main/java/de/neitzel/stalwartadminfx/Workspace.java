@@ -53,21 +53,37 @@ import java.util.concurrent.Executors;
 
 /** Composes editor lifetimes, localized commands and docking destinations on the FX thread. */
 final class Workspace {
+    /** Stable identities of the workbench's built-in panels. */
     private static final List<String> PANELS = List.of("explorer", "domain-note", "queue-note", "inspector", "operations");
+    /** Persists local preferences, notes and the docking layout. */
     private final WorkspaceFiles files;
+    /** Coordinates desktop diagnostics and history commands. */
     private final CheckSession checks;
+    /** Primary workbench window. */
     private final Stage stage;
+    /** Publishes changes to the workbench's active locale. */
     private final Localizer language;
+    /** Resolves translated text throughout the workbench. */
     private final Messages messages;
+    /** Resolves dependencies when loading managed FXML views. */
     private final NeitzelViewDependencies dependencies;
+    /** Applies the selected theme to workbench windows. */
     private final ThemeManager themes = new ThemeManager();
+    /** Serializes persistence operations away from the JavaFX thread. */
     private final ExecutorService writes;
+    /** Displays workbench-wide status and persistence failures. */
     private final Label status = new Label();
+    /** Owns dockable registration, layout restoration and window placement. */
     private final DockingManager docking;
+    /** Opens external links and browser-based authentication. */
     private final ProfileSessions.Browser browser;
+    /** Coordinates server profile selection and session-aware navigation. */
     private final ProfileNavigation profiles;
+    /** Sequence used to invalidate stale diagnostic navigation requests. */
     private long diagnosticRequest;
+    /** Identifier of the selected workbench theme. */
     private String theme;
+    /** Whether an unreadable saved layout must be preserved on disk. */
     private boolean preserveInvalidLayout;
 
     /**
@@ -161,7 +177,6 @@ final class Workspace {
             docking.activate(new DockableId("domain-note"));
         }
         if (files.loadError() != null) status.setText(messages.text("load.error", files.loadError()));
-
     }
 
     /**
@@ -359,7 +374,6 @@ final class Workspace {
         return dockable;
     }
 
-
     /**
      * Provides keyboard-accessible links to the local sample editors.
      * @return explorer content
@@ -460,7 +474,13 @@ final class Workspace {
      * A local file operation serialized by the workspace writer.
      */
     @FunctionalInterface
-    private interface FileWrite { void run() throws IOException; }
+    private interface FileWrite {
+        /**
+         * Persists the captured workspace change on the serialized writer.
+         * @throws IOException if the destination cannot be written
+         */
+        void run() throws IOException;
+    }
 
     /**
      * Executes a disk write in order with earlier saves and returns to the FX thread.

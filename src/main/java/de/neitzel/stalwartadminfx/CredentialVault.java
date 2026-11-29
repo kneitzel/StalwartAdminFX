@@ -40,6 +40,7 @@ interface CredentialVault {
      */
     static CredentialVault system() {
         return new CredentialVault() {
+            /** Service namespace used to isolate this application’s entries in the system keyring. */
             private static final String SERVICE = "de.neitzel.StalwartAdminFX";
 
             @Override

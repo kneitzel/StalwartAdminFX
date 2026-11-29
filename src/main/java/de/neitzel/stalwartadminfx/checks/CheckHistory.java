@@ -27,9 +27,13 @@ final class CheckHistory implements AutoCloseable {
      * @param retention explicitly configured days by profile
      */
     private record Data(int version, Map<UUID, CheckRun> runs, Map<UUID, Integer> retention) { }
+    /** Codec for the versioned history document. */
     private final Gson gson = new Gson();
+    /** Destination of atomically published history checkpoints. */
     private final Path file;
+    /** Channel holding the exclusive journal lock until close. */
     private final FileChannel lock;
+    /** Last accepted history document including retention settings. */
     private Data data;
 
     /**

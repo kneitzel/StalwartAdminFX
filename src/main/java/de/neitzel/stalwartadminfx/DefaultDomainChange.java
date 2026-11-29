@@ -58,6 +58,7 @@ final class DefaultDomainChange {
         RegistryWriteResult write(String id);
     }
 
+    /** Keeps the default-domain workflow behind its static entry points. */
     private DefaultDomainChange() {}
 
     /**

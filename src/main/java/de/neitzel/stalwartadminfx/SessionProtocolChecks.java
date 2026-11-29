@@ -1,5 +1,8 @@
 package de.neitzel.stalwartadminfx;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
 import static de.neitzel.stalwartadminfx.checks.CheckPlan.Finding.*;
 
 import de.neitzel.net.jmap.core.JmapReadResult;
@@ -12,16 +15,10 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** Binds authenticated checks to the verified current profile and its exact server origin. */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class SessionProtocolChecks implements ProtocolChecks.Service {
+    /** Source of the authenticated context for server-side measurements. */
     private final ProfileSessions sessions;
-
-    /**
-     * Binds authenticated probes to the current workbench session.
-     * @param sessions workbench's session owner and credential boundary
-     */
-    SessionProtocolChecks(ProfileSessions sessions) {
-        this.sessions = sessions;
-    }
 
     /** {@inheritDoc} */
     @Override

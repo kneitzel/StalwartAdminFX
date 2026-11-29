@@ -25,6 +25,8 @@ import java.util.function.Function;
 
 /** JSON representation of layout identities, tagged branches and display geometry. */
 final class WorkspaceJson {
+
+    /** Provides the shared factory for the workspace layout codec. */
     private WorkspaceJson() { }
 
     /**
@@ -93,6 +95,9 @@ final class WorkspaceJson {
      * Portable geometry representation independent of JavaFX implementation fields.
      */
     private static final class Bounds implements JsonSerializer<Rectangle2D>, JsonDeserializer<Rectangle2D> {
+        /** Creates the adapter for persisted window geometry. */
+        private Bounds() {}
+
         @Override public JsonElement serialize(Rectangle2D value, Type type, JsonSerializationContext context) {
             JsonObject object = new JsonObject();
             object.addProperty("x", value.getMinX());

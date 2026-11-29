@@ -13,6 +13,8 @@ import java.util.UUID;
 
 /** Edits non-secret metadata independently of the selected session's authentication. */
 final class ProfileEditor {
+
+    /** Groups the modal server-profile editor entry points. */
     private ProfileEditor() {}
 
     /**

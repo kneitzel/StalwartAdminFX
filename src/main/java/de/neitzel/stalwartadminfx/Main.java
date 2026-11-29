@@ -4,6 +4,8 @@ import javafx.application.Application;
 
 /** Classpath entry point for StalwartAdminFX. */
 public final class Main {
+
+    /** Provides the native launcher's static entry point. */
     private Main() { }
 
     /**

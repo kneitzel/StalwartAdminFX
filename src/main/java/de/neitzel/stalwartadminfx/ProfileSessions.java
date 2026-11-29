@@ -1,5 +1,8 @@
 package de.neitzel.stalwartadminfx;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
 import de.neitzel.net.jmap.*;
 import de.neitzel.net.stalwart.http.*;
 
@@ -15,6 +18,7 @@ import java.util.function.Function;
  * Owns one login generation. Only its authenticated identity can publish results to workspace
  * views.
  */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class ProfileSessions implements AutoCloseable {
     /** Opens the platform browser for interactive Stalwart authorization. */
     @FunctionalInterface
@@ -80,6 +84,7 @@ final class ProfileSessions implements AutoCloseable {
      * bodies.
      */
     static final class SignInRequired extends IOException {
+        /** Java serialization identifier for this authentication failure. */
         private static final long serialVersionUID = 1L;
 
         /** Creates a credential rejection with a diagnostic safe for local logs. */
@@ -90,6 +95,7 @@ final class ProfileSessions implements AutoCloseable {
 
     /** A currently authenticated identity lacks permission for a requested server operation. */
     static final class AccessDenied extends IOException {
+        /** Java serialization identifier for this permission failure. */
         private static final long serialVersionUID = 1L;
 
         /** Records authorization failure without retaining the response body or address. */
@@ -98,27 +104,21 @@ final class ProfileSessions implements AutoCloseable {
         }
     }
 
+    /** Operating-system credential store or an unavailable-backend fallback. */
     private final CredentialVault vault;
+    /** Opens the system browser for an OAuth authorization request. */
     private final Browser browser;
+    /** Notifies listeners on the calling thread after the authenticated context changes. */
     private final Runnable changed;
+    /** Schedules token maintenance and periodic health observations. */
     private final ScheduledExecutorService expiry =
             Executors.newScheduledThreadPool(2, Thread.ofPlatform().daemon().factory());
+    /** Login generation that currently owns credentials and transport resources. */
     private Attempt active;
+    /** Published authenticated context, or null while disconnected. */
     private Context current;
+    /** Whether the session manager has begun permanent shutdown. */
     private boolean closed;
-
-    /**
-     * Creates a session manager without opening a server connection.
-     *
-     * @param vault operating-system credential storage or an unavailable fallback
-     * @param browser system browser launcher
-     * @param changed listener notified on the calling thread when the session changes
-     */
-    ProfileSessions(CredentialVault vault, Browser browser, Runnable changed) {
-        this.vault = vault;
-        this.browser = browser;
-        this.changed = changed;
-    }
 
     /**
      * Obtains the currently authenticated session snapshot.
@@ -552,17 +552,29 @@ final class ProfileSessions implements AutoCloseable {
 
     /** HTTP resources and transient secrets of exactly one connection attempt. */
     private static final class Attempt implements AutoCloseable {
+        /** Server profile to which this login generation belongs. */
         final ServerProfile profile;
+        /** Whether credential lookup or persistence uses the OS keyring. */
         final boolean usesKeyring;
+        /** Stalwart HTTP adapter owned by this login attempt. */
         final StalwartAccess http;
+        /** JMAP transport owned by this login attempt. */
         final JmapClient client;
+        /** Current authorization credential used by this generation. */
         volatile String bearer;
+        /** Renewal credential returned by OAuth, when available. */
         volatile String refreshToken;
+        /** Known OAuth scopes, empty for a session without scope information. */
         volatile Optional<Set<String>> scopes = Optional.empty();
+        /** Absolute expiry of the current OAuth access token. */
         volatile java.time.Instant expiresAt;
+        /** Loopback browser callback to release when the attempt ends. */
         volatile BrowserLogin callback;
+        /** Scheduled renewal of the current OAuth credential. */
         ScheduledFuture<?> timer;
+        /** Scheduled invalidation when the current credential expires. */
         ScheduledFuture<?> deadline;
+        /** Periodic status probe owned by this session. */
         ScheduledFuture<?> health;
 
         /**

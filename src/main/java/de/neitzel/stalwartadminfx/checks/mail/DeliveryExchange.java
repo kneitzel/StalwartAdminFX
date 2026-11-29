@@ -1,5 +1,8 @@
 package de.neitzel.stalwartadminfx.checks.mail;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
 import de.neitzel.net.jmap.*;
 import de.neitzel.net.jmap.core.*;
 import de.neitzel.net.jmap.mail.*;
@@ -23,33 +26,44 @@ import java.util.concurrent.*;
  * Executes one sending session and correlates a read-only observation at its intended target
  * account.
  */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class DeliveryExchange implements MailChecks.Exchange {
+    /** Configured sender, receiver and delivery path for this measurement. */
     private final MailTarget target;
+    /** Resolves credential references at the point of use. */
     private final MailChecks.Secrets secrets;
+    /** JMAP transports owned and closed by this exchange. */
     private final List<JmapClient> clients = new ArrayList<>();
+    /** Start of the interval considered when searching for delivery-status notifications. */
     private final Instant started = Instant.now();
+    /** Unique message identity for the SMTP submission path. */
     private final ProbeMarker smtpMarker = ProbeMarker.create();
-    private MailAccount sender, receiver;
+    /** Authenticated JMAP mail account used to create the probe. */
+    private MailAccount sender;
+    /** Authenticated JMAP mail account used to verify receipt. */
+    private MailAccount receiver;
+    /** Submission capability of the authenticated sender. */
     private SubmissionAccount submissions;
+    /** Server-authorized identity used for this JMAP submission. */
     private SubmissionAccount.Identity identity;
+    /** Imported sender-side probe retained for submission and cleanup. */
     private ProbeEmail draft;
+    /** Server's accepted submission, available after a successful send. */
     private SubmissionAccount.Submission accepted;
+    /** Exact recipient copies verified by the probe marker. */
     private List<ProbeEmail> verified = List.of();
-    private String drafts, inboxId;
+    /** Sender mailbox chosen for importing the JMAP probe. */
+    private String drafts;
+    /** Recipient mailbox chosen for JMAP receipt verification. */
+    private String inboxId;
+    /** Jakarta Mail settings for the configured SMTP endpoint. */
     private Session smtpSession;
+    /** Connected SMTP transport owned until exchange cleanup. */
     private SMTPTransport smtp;
-    private Inbox inbox, bounces;
-
-    /**
-     * Associates fresh transport handles with one configured run.
-     *
-     * @param target configured endpoints and receipt policies
-     * @param secrets runtime lookup for per-account credentials
-     */
-    DeliveryExchange(MailTarget target, MailChecks.Secrets secrets) {
-        this.target = target;
-        this.secrets = secrets;
-    }
+    /** Recipient IMAP folder inspected for the probe. */
+    private Inbox inbox;
+    /** Return-path IMAP folder inspected for matching delivery failures. */
+    private Inbox bounces;
 
     /**
      * Obtains a required secret only when opening its configured endpoint.

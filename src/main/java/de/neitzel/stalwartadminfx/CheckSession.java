@@ -62,15 +62,28 @@ final class CheckSession {
      */
     record History(List<Profile> profiles, List<CheckRun> runs, int days, boolean runnerUnavailable) { }
 
-    /** On-disk configuration for one additional local probe profile. */
+    /**
+     * On-disk configuration for one additional local probe profile.
+     * @param id stable profile identity
+     * @param name operator-assigned display name
+     * @param target public alias recorded in history
+     * @param directory filesystem probe location resolved against the workspace
+     */
     private record Configuration(UUID id, String name, String target, String directory) { }
 
+    /** Authenticated adapter for measurements that use the active profile. */
     private final ProtocolChecks.Service service;
+    /** Root directory for profile configuration and relative target paths. */
     private final Path workspace;
+    /** Journal directory owned by the desktop check engine. */
     private final Path directory;
+    /** Serializes history reads and writes away from the JavaFX thread. */
     private final ExecutorService commands = Executors.newSingleThreadExecutor(Thread.ofVirtual().factory());
+    /** Lazily loaded profiles indexed by stable identifier. */
     private Map<UUID, Profile> configured;
+    /** Engine holding the journal lock once a command requires it. */
     private CheckEngine engine;
+    /** Shared completion for callers awaiting shutdown. */
     private CompletionStage<Void> closing;
 
     /**

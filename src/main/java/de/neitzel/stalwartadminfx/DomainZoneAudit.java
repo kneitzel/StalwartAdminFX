@@ -167,6 +167,11 @@ final class DomainZoneAudit {
      */
     static List<Records> parse(String domain, String zone) throws IOException {
         var origin = Name.fromString(domain, Name.root);
+        /**
+         * Groups proposed DNS records that belong to the same RRset.
+         * @param owner fully qualified owner name
+         * @param type DNS resource record type
+         */
         record Key(Name owner, int type) {}
         var groups = new LinkedHashMap<Key, Set<String>>();
         try (var reader =
@@ -195,5 +200,6 @@ final class DomainZoneAudit {
                 .toList();
     }
 
+    /** Provides stateless inspection of domain setup evidence. */
     private DomainZoneAudit() {}
 }

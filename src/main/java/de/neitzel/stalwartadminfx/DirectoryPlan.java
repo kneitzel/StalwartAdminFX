@@ -13,7 +13,6 @@ final class DirectoryPlan {
     /** Starts an empty draft for the current editor and authenticated identity. */
     DirectoryPlan() {}
 
-
     /** Qualified field or operation selected by the operator. */
     enum Field {
         /** Account, domain or list name. */
@@ -106,6 +105,7 @@ final class DirectoryPlan {
         RegistryWriteResult write(Change change);
     }
 
+    /** Ordered patch proposals retained until review and application. */
     private final List<Line> lines = new ArrayList<>();
 
     /**

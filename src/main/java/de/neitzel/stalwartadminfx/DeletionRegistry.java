@@ -6,11 +6,17 @@ import java.util.concurrent.*;
 
 /** Identity-checked adapter for Stalwart's domain disposal operations. */
 final class DeletionRegistry implements DomainDeletion.Access {
+    /** Authenticated transport owner used for guarded registry reads and writes. */
     private final ProfileSessions sessions;
+    /** Session that must still match the deletion preview. */
     private final ProfileSessions.Context owner;
+    /** Registry identifier of the domain being deleted. */
     private final String domain;
+    /** Executes qualified mutations after ownership and rights checks. */
     private final RegistryWriter writer;
+    /** Directory refresh in progress, retained so cancellation can stop it. */
     private DirectoryLoad loading;
+    /** Active object readback that cancellation can interrupt. */
     private de.neitzel.net.jmap.stalwart.directory.DirectoryRead<?> checking;
 
     /**

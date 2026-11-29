@@ -39,10 +39,6 @@ public record CheckRun(UUID id, UUID profile, String target, CheckPlan.Source so
         this(id, profile, target, source, started, deadline, ended, status, steps, null);
     }
 
-    /** Identifies the standalone runner which started this measurement.
-     * @return configured runner ID or null for desktop and legacy checkpoints */
-    @Override public String measurementId() { return measurementId; }
-
     /**
      * Creates an immutable checkpoint with a snapshot of its phase list.
      * @param id unique run identifier
@@ -65,60 +61,6 @@ public record CheckRun(UUID id, UUID profile, String target, CheckPlan.Source so
         java.util.Objects.requireNonNull(status);
         steps = List.copyOf(steps);
     }
-
-    /**
-     * Identifies this execution across its phase checkpoints.
-     * @return unique run identifier
-     */
-    public UUID id() { return id; }
-
-    /**
-     * Identifies the owner of this history entry.
-     * @return stable profile identifier
-     */
-    public UUID profile() { return profile; }
-
-    /**
-     * Names the configured measurement target.
-     * @return public target alias
-     */
-    public String target() { return target; }
-
-    /**
-     * Identifies how this execution was requested.
-     * @return manual or scheduled trigger
-     */
-    public CheckPlan.Source source() { return source; }
-
-    /**
-     * Timestamps the creation of the run.
-     * @return start in UTC epoch milliseconds
-     */
-    public long started() { return started; }
-
-    /**
-     * Timestamps the deadline shared by all phases.
-     * @return absolute deadline in UTC epoch milliseconds
-     */
-    public long deadline() { return deadline; }
-
-    /**
-     * Timestamps the last evidence for a terminal run.
-     * @return end in UTC epoch milliseconds, or null while running
-     */
-    public Long ended() { return ended; }
-
-    /**
-     * Reports the current run outcome.
-     * @return active or terminal status
-     */
-    public Status status() { return status; }
-
-    /**
-     * Lists the measurements that began in this run.
-     * @return immutable phases in execution order
-     */
-    public List<Phase> steps() { return steps; }
 
     /** Distinguishes active measurements, evidence, administrative stops and crash recovery. */
     public enum Status {
@@ -163,12 +105,6 @@ public record CheckRun(UUID id, UUID profile, String target, CheckPlan.Source so
         }
 
         /**
-         * Reports technical details captured by the phase.
-         * @return bounded public measurement data or an empty string
-         */
-        @Override public String evidence() { return evidence; }
-
-        /**
          * Captures the timing and finding of one observed stage.
          * @param name public stage alias
          * @param point measurement point
@@ -184,36 +120,6 @@ public record CheckRun(UUID id, UUID profile, String target, CheckPlan.Source so
             java.util.Objects.requireNonNull(point);
             java.util.Objects.requireNonNull(status);
         }
-
-        /**
-         * Names the configured check stage.
-         * @return public stage alias
-         */
-        public String name() { return name; }
-
-        /**
-         * Identifies the observation location.
-         * @return measurement point
-         */
-        public CheckPlan.Point point() { return point; }
-
-        /**
-         * Timestamps the beginning of this stage.
-         * @return start in UTC epoch milliseconds
-         */
-        public long started() { return started; }
-
-        /**
-         * Timestamps completion of this stage.
-         * @return end in UTC epoch milliseconds, or null while running
-         */
-        public Long ended() { return ended; }
-
-        /**
-         * Reports the latest evidence for this phase.
-         * @return active or terminal phase status
-         */
-        public Status status() { return status; }
     }
 
     /**

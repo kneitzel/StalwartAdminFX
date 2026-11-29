@@ -9,10 +9,15 @@ import java.util.function.BooleanSupplier;
 
 /** Performs Stalwart 1.2.1 settings reads and writes on a worker for a single open editor. */
 final class DefaultDomainBackend implements DefaultDomainChange.Backend {
+    /** Validates ownership before using the authenticated transport. */
     private final ProfileSessions sessions;
+    /** Identity under which the editor opened its preview. */
     private final ProfileSessions.Context owner;
+    /** Tests whether the editor still accepts results for this operation. */
     private final BooleanSupplier open;
+    /** Reads and updates the server's default domain setting. */
     private final StalwartManagement management;
+    /** Retrieves the domains available as replacement choices. */
     private final DirectoryCollection<DirectoryDomain> domains;
 
     /**

@@ -51,31 +51,61 @@ final class DirectoryEditDialog {
         READ_ONLY
     }
 
+    /** Coordinates directory actions and refresh after applied changes. */
     private final DirectoryWorkspace model;
+    /** Provides authenticated access to the preview's registry. */
     private final ProfileSessions sessions;
+    /** Identity to which the draft and its readback belong. */
     private final ProfileSessions.Context owner;
+    /** Snapshot used to resolve proposed relationships. */
     private final DirectoryIndex index;
+    /** Directory object selected when opening this proposal, if any. */
     private final DirectoryIndex.Row selected;
+    /** Resolved owner used for operations on aliases and memberships. */
     private final DirectoryIndex.Row principal;
+    /** Modal window containing this patch proposal. */
     private final Stage stage = new Stage();
+    /** Ordered changes accumulated for review and confirmation. */
     private final DirectoryPlan plan = new DirectoryPlan();
+    /** Selects the operation to add to the proposal. */
     private final ComboBox<Action> actions = new ComboBox<>();
+    /** Selects a related directory object required by the chosen operation. */
     private final ComboBox<DirectoryIndex.Row> related = new ComboBox<>();
+    /** Selects or enters a recipient address for a list change. */
     private final ComboBox<String> recipient = new ComboBox<>();
+    /** Accepts the text value for the current operation. */
     private final TextField value = new TextField();
+    /** Supplies the boolean choice for the current operation. */
     private final CheckBox flag = new CheckBox();
-    private final Label context = new Label(), status = new Label(), inputLabel = new Label();
+    /** Shows which object and session own this draft. */
+    private final Label context = new Label();
+    /** Shows the localized validation or execution outcome. */
+    private final Label status = new Label();
+    /** Labels the value requested by the selected operation. */
+    private final Label inputLabel = new Label();
+    /** Displays proposed changes and per-line outcomes. */
     private final ListView<Line> preview = new ListView<>();
-    private final Button add = new Button(),
-            apply = new Button(),
-            review = new Button(),
-            remove = new Button();
+    /** Adds the current operation to the draft. */
+    private final Button add = new Button();
+    /** Executes the confirmed changes. */
+    private final Button apply = new Button();
+    /** Refreshes the review of proposed effects. */
+    private final Button review = new Button();
+    /** Drops a proposed change from the draft. */
+    private final Button remove = new Button();
+    /** Opens DNS and listener setup for the selected domain. */
     private final Button setupDomain=new Button();
+    /** Groups the inputs required by the selected operation. */
     private final FlowPane form = new FlowPane(8, 4);
+    /** Performs guarded registry reads, writes and readback. */
     private final DirectoryEditGateway gateway;
+    /** Invalidates the draft when its session owner changes. */
     private final InvalidationListener auth = ignored -> ownerChanged();
+    /** Whether this dialog can still accept asynchronous results. */
     private volatile boolean open = true;
+    /** Whether a review or write currently owns the draft. */
     private boolean busy;
+    /** Translation key for the latest edit outcome. */
     private String statusKey = "edit.prepare";
 
     /**

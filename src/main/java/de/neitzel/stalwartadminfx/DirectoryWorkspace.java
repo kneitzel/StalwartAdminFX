@@ -30,15 +30,23 @@ final class DirectoryWorkspace implements AutoCloseable {
     final SimpleObjectProperty<DirectoryIndex.Row> selected = new SimpleObjectProperty<>();
     /** Owns the guarded preview and execution windows for this directory. */
     final DeletionWindows deletions;
+    /** Owns the authenticated identity used for directory operations. */
     private final ProfileSessions sessions;
+    /** Opens or focuses a dockable by its canonical address. */
     private final Consumer<String> open;
     /** Opens the operations tool for a verified recipient domain and session. */
     final java.util.function.BiConsumer<ProfileSessions.Context, String> diagnostic;
+    /** Open setup windows keyed by domain ID for the current session. */
     private final java.util.Map<String,DomainSetupWindow> setups = new java.util.HashMap<>();
+    /** Active directory read, retained for cancellation and refresh. */
     private DirectoryLoad load;
+    /** Visible search view receiving updates from the current index. */
     private DirectoryBrowser browser;
+    /** Revision used to discard results from superseded directory reads. */
     private long generation;
+    /** Number of attached directory views sharing this workspace. */
     private int views;
+    /** Clears the prior identity's data on session changes. */
     private final InvalidationListener switchOwner = ignored -> reset();
 
     /**
@@ -382,11 +390,16 @@ final class DirectoryWorkspace implements AutoCloseable {
         boolean root = id.endsWith("-DIRECTORY");
         var holder = new BorderPane();
         var dock = new Dockable(new DockableId(id), holder);
+        /** Owns the browser or detail content for one dockable across profile changes. */
         class Binding {
+            /** Directory grid bound to this identity when displaying the root. */
             DirectoryBrowser grid;
+            /** Object detail panel bound to this identity when displaying a child. */
             DirectoryDetails details;
+            /** Identity that supplied the currently attached content. */
             ProfileSessions.Context previous;
 
+            /** Rebinds the content to the authorized identity and renders current progress. */
             void refresh() {
                 var owner = owner(id);
                 if (owner == null) {
@@ -425,6 +438,7 @@ final class DirectoryWorkspace implements AutoCloseable {
                 }
             }
 
+            /** Releases the grid and drops references to the prior identity’s details. */
             void dispose() {
                 if (grid != null) {
                     if (browser == grid) browser = null;

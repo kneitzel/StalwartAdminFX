@@ -9,8 +9,10 @@ import java.util.*;
 
 /** Loads the non-secret endpoint catalog for either the workbench or a headless runner. */
 public final class ProtocolTargets {
+    /** Codec for the workspace's protocol-target definitions. */
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
 
+    /** Provides file-based loading and saving of protocol targets. */
     private ProtocolTargets() {}
 
     /**

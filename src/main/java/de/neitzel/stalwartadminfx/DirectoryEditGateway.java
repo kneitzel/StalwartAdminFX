@@ -13,9 +13,13 @@ import java.util.function.BooleanSupplier;
  * Worker-side directory reads and qualified Stalwart 1.2.1 RegistryWriter dispatch for one editor.
  */
 final class DirectoryEditGateway implements DirectoryPlan.Gateway {
+    /** Owns the authenticated transports used to apply directory patches. */
     private final ProfileSessions sessions;
+    /** Session that must still match the reviewed draft. */
     private final ProfileSessions.Context owner;
+    /** Tests whether the originating editor is still valid. */
     private final BooleanSupplier open;
+    /** Sends the qualified registry mutations. */
     private final RegistryWriter writer;
 
     /**

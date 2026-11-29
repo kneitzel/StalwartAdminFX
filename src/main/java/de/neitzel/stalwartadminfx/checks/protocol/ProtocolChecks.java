@@ -13,6 +13,8 @@ import java.util.concurrent.*;
 
 /** Creates JavaFX-independent diagnostic plans for an operator-configured endpoint. */
 public final class ProtocolChecks {
+
+    /** Assembles protocol check plans through the static factories. */
     private ProtocolChecks() {}
 
     /**

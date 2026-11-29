@@ -17,6 +17,8 @@ import java.util.function.Supplier;
  * references.
  */
 final class MailEditor {
+
+    /** Groups the modal mail-target editor entry points. */
     private MailEditor() {}
 
     /**
@@ -160,15 +162,24 @@ final class MailEditor {
 
     /** Edits a single mailbox endpoint and its public credential lookup name. */
     private static final class AccountForm {
+        /** Form containing inputs for a single mail endpoint. */
         final GridPane grid = grid();
+        /** Selects one of the transport methods allowed for this endpoint role. */
         final ComboBox<MailTarget.Method> method = new ComboBox<>();
-        final TextField host = new TextField(),
-                port = new TextField(),
-                login = new TextField(),
-                address = new TextField(),
-                credential = new TextField(),
-                mailbox = new TextField(),
-                account = new TextField();
+        /** Accepts the network host to contact. */
+        final TextField host = new TextField();
+        /** Accepts the port for the selected transport. */
+        final TextField port = new TextField();
+        /** Accepts the authentication username. */
+        final TextField login = new TextField();
+        /** Accepts the sender or recipient address for this endpoint. */
+        final TextField address = new TextField();
+        /** Accepts the reference used to resolve a secret at execution time. */
+        final TextField credential = new TextField();
+        /** Accepts the mailbox name used to store or verify the probe. */
+        final TextField mailbox = new TextField();
+        /** Accepts an explicit JMAP account ID when required. */
+        final TextField account = new TextField();
 
         /**
          * Creates fields limited to the transport methods supported by this role.

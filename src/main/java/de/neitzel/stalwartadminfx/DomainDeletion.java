@@ -84,16 +84,31 @@ final class DomainDeletion {
      */
     record View(List<Row> rows, boolean busy, boolean needsRead, String reason) {}
 
+    /** Session-bound capability used for preview, mutation and readback. */
     private Access access;
+    /** Publishes immutable progress snapshots to the window. */
     private final Consumer<View> update;
+    /** Last known outcome for each proposed effect. */
     private final Map<DeletionPlan.Step, Status> status = new LinkedHashMap<>();
+    /** Prerequisite effects indexed by the step they guard. */
     private final Map<DeletionPlan.Step, Set<DeletionPlan.Step>> dependencies = new HashMap<>();
+    /** Unconfirmed effects awaiting reconciliation with a fresh server read. */
     private final Map<DeletionPlan.Step, DeletionPlan.Step> unresolved = new LinkedHashMap<>();
+    /** Effects explicitly enabled for the next deletion pass. */
     private final Set<DeletionPlan.Step> selected = new LinkedHashSet<>();
+    /** Stable display and execution order across progress updates. */
     private final List<DeletionPlan.Step> order = new ArrayList<>();
+    /** Most recent server-backed deletion preview. */
     private DeletionPlan last;
-    private boolean busy, stopped, needsRead = true;
+    /** Whether a preview or deletion pass is in progress. */
+    private boolean busy;
+    /** Whether the operator requested interruption of the current pass. */
+    private boolean stopped;
+    /** Whether the server must be read before allowing another pass. */
+    private boolean needsRead = true;
+    /** Translation key explaining the latest workflow decision. */
     private String reason = "del.preview";
+    /** Revision used to ignore callbacks from superseded work. */
     private long generation;
 
     /**

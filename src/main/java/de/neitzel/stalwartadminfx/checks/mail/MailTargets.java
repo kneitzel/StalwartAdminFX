@@ -9,8 +9,10 @@ import java.util.*;
 
 /** Loads the non-secret mail path catalog for either the workbench or a headless runner. */
 public final class MailTargets {
+    /** Codec for the workspace's mail-target definitions. */
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
 
+    /** Provides file-based loading and saving of mail targets. */
     private MailTargets() {}
 
     /**

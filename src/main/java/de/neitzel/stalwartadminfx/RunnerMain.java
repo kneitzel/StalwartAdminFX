@@ -8,6 +8,7 @@ import java.time.Clock;
  * checks.
  */
 public final class RunnerMain {
+
     /** Prevents instantiation of the command-line entry point. */
     private RunnerMain() {}
 

@@ -17,6 +17,8 @@ import javax.net.ssl.*;
  * Executes a bounded, unauthenticated SMTP/IMAP greeting and TLS check at one configured endpoint.
  */
 final class ListenerCheck {
+
+    /** Exposes listener probes as stateless operations. */
     private ListenerCheck() {}
 
     /**

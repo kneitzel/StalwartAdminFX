@@ -15,6 +15,8 @@ import java.util.*;
  * Reads typed public DNS evidence at one explicitly selected resolver, preserving its query source.
  */
 final class DnsCheck {
+
+    /** Groups DNS measurement operations behind static entry points. */
     private DnsCheck() {}
 
     /**

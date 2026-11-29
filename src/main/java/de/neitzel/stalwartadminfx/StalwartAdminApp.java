@@ -9,6 +9,7 @@ import java.util.Locale;
 
 /** JavaFX application owning the local workspace and its main window. */
 public final class StalwartAdminApp extends Application {
+    /** Workspace state loaded during launcher initialization and passed to the main window. */
     private WorkspaceFiles files;
 
     /** Creates the application instance for the JavaFX launcher. */
