@@ -32,9 +32,12 @@ class StandardCoreExampleTest {
                                 exchange,
                                 200,
                                 """
-                                {"username":"reader","state":"S","capabilities":{"urn:ietf:params:jmap:core":{}},
+                                {"username":"reader","state":"S","capabilities":{"urn:ietf:params:jmap:core":{
+                                  "maxSizeUpload":5242880,"maxConcurrentUpload":4,"maxSizeRequest":1048576,
+                                  "maxConcurrentRequests":4,"maxCallsInRequest":16,"maxObjectsInGet":256,
+                                  "maxObjectsInSet":128,"collationAlgorithms":["i;ascii-casemap"]}},
                                  "accounts":{},"primaryAccounts":{},"apiUrl":"%1$s/api","uploadUrl":"%1$s/upload/{accountId}",
-                                 "downloadUrl":"%1$s/download/{accountId}/{blobId}/{name}","eventSourceUrl":"%1$s/events"}
+                                 "downloadUrl":"%1$s/download/{accountId}/{blobId}/{name}","eventSourceUrl":"%1$s/events?types={types}&closeafter={closeafter}&ping={ping}"}
                                 """
                                         .formatted(origin)));
         endpoint.createContext(
