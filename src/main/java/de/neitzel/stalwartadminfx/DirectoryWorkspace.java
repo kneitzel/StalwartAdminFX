@@ -129,6 +129,9 @@ final class DirectoryWorkspace implements AutoCloseable {
         next.start();
     }
 
+    /** Refreshes the shared directory index when an attached editor or browser displays it. */
+    void refreshIfOpen(){ if (views > 0) reload(); }
+
     /** Stops the current scan and keeps the resulting partial index visible. */
     void cancel() {
         if (load != null) load.cancel();
