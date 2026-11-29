@@ -205,6 +205,7 @@ final class Workspace {
             String panel = PANELS.get(index);
             windows.getItems().add(item(panel, "Shortcut+" + (index + 1), () -> open(panel)));
         }
+        windows.getItems().add(item("dir.search", "Shortcut+K", profiles::searchDirectory));
         Menu appearance = menu("appearance");
         appearance.getItems().addAll(item("light", null, () -> selectTheme("light")),
                 item("dark", null, () -> selectTheme("dark")), new SeparatorMenuItem(),
@@ -293,9 +294,9 @@ final class Workspace {
         if (queue != null) return profiles.queue(name, queue, dependencies, this::open);
         if (ProfileNavigation.recognizes(name)) return profiles.dockable(name);
         if (WorkspaceFiles.NOTES.contains(name)) return editor(name);
+        if ("inspector".equals(name)) return profiles.inspector();
         Node content = switch (name) {
             case "explorer" -> explorer();
-            case "inspector" -> label("inspect.local");
             case "operations" -> new OperationsView(checks, language, messages);
             default -> throw new IllegalArgumentException(name);
         };
@@ -308,18 +309,6 @@ final class Workspace {
         return dockable;
     }
 
-    /**
-     * Builds a localized text view inside a tool window.
-     * @param key catalog key
-     * @return wrapping label
-     */
-    private Label label(String key) {
-        Label label = new Label();
-        label.setPadding(new Insets(12));
-        label.setWrapText(true);
-        label.textProperty().bind(messages.observable(key));
-        return label;
-    }
 
     /**
      * Provides keyboard-accessible links to the local sample editors.
@@ -328,6 +317,7 @@ final class Workspace {
     private VBox explorer() {
         VBox links = new VBox(6);
         links.setPadding(new Insets(12));
+        links.getChildren().add(profiles.directoryLink());
         for (String name : WorkspaceFiles.NOTES) {
             Hyperlink link = new Hyperlink();
             link.textProperty().bind(messages.observable(name));
