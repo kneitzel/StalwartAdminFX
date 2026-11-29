@@ -77,13 +77,24 @@ final class DirectoryIndex {
 
     /** Typed records collected from confirmed pages on the loader thread. */
     static final class Data {
+        /** Starts an empty collection for one directory scan. */
+        Data() {}
+
+        /** Domain records keyed by their original registry IDs. */
         final Map<String, DirectoryDomain> domains = new LinkedHashMap<>();
+        /** Account variants keyed by their original registry IDs. */
         final Map<String, DirectoryAccount> accounts = new LinkedHashMap<>();
+        /** Mailing lists with their stored recipients, keyed by registry ID. */
         final Map<String, MailingList> lists = new LinkedHashMap<>();
+        /** Visible signing-key metadata keyed by registry ID. */
         final Map<String, DkimSignature> signatures = new LinkedHashMap<>();
+        /** Optional management tasks observed in the current scan. */
         final Map<String, Task> tasks = new LinkedHashMap<>();
+        /** Default domain ID from the system settings, or null when unavailable. */
         String defaultDomain;
+        /** Whether the server supplied a default domain reference. */
         boolean settingsKnown;
+        /** Whether the active identity may query and read queue messages. */
         boolean queueAllowed;
     }
 
@@ -250,6 +261,17 @@ final class DirectoryIndex {
             addresses
                     .computeIfAbsent(addressKey(row.address()), k -> new HashSet<>())
                     .add(row.owner() == null ? row.key() : row.owner());
+    }
+
+    /**
+     * Finds a domain by its verified primary DNS name or a registry alias.
+     *
+     * @param name recipient domain from a queue envelope
+     * @return indexed domain row or null when the visible records contain no match
+     */
+    Row domain(String name) {
+        String id = domainNames.get(fold(name));
+        return id == null ? null : rows.get("d:" + id);
     }
 
     /**

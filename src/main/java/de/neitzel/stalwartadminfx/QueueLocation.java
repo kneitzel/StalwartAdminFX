@@ -25,6 +25,8 @@ record QueueLocation(String namespace, Kind kind, String value) {
     }
 
     /**
+     * Identifies the profile, identity and account which owns this view.
+     *
      * @return authenticated namespace owning this view
      */
     @Override
@@ -33,6 +35,8 @@ record QueueLocation(String namespace, Kind kind, String value) {
     }
 
     /**
+     * Identifies the view represented by this address.
+     *
      * @return overview, domain or individual message view
      */
     @Override
@@ -41,6 +45,8 @@ record QueueLocation(String namespace, Kind kind, String value) {
     }
 
     /**
+     * Returns the stable value associated with this queue address.
+     *
      * @return domain, original message ID, or an empty string for the ordinary list
      */
     @Override

@@ -261,6 +261,8 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
         key.setManaged(api);
         key.setDisable(connecting);
         String status = messages.text(catalog == null ? "profile.catalogError" : statusKey);
+        if (active != null && (!active.allows("sysDomainQuery") || !active.allows("sysDomainGet")))
+            status += " · " + messages.text("dir.noAccess");
         if (active != null && !active.allows(Area.QUEUE.permission))
             status += " · " + messages.text("queue.denied");
         connection.setText(
@@ -342,7 +344,16 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
      */
     Dockable queue(String id, QueueLocation location, de.neitzel.fx.view.ViewDependencies dependencies,
                    Consumer<String> open) {
-        return new QueuePanel(location, context, sessions, language, messages, dependencies, open).dockable(id);
+        return new QueuePanel(
+                        location,
+                        context,
+                        sessions,
+                        language,
+                        messages,
+                        dependencies,
+                        open,
+                        directory::showRecipientDomain)
+                .dockable(id);
     }
 
     /**
@@ -352,7 +363,8 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
      * @return dockable that relinquishes its binding when discarded or closed
      */
     Dockable dockable(String id) {
-        if (DirectoryLocation.matches(id) || id.endsWith("-DIRECTORY")) return directory.dockable(id);
+        if (DirectoryLocation.matches(id) || id.endsWith("-DIRECTORY"))
+            return directory.dockable(id);
         var area = Area.valueOf(id.substring(id.lastIndexOf('-') + 1));
         var details = new Label();
         details.setId("areaAccess");
@@ -406,7 +418,11 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
         if (owner != null && owner.allows(Area.DIRECTORY.permission)) directory.search();
     }
 
-    /** @return an accessible Explorer command bound to the active directory permission */
+    /**
+     * Creates the Explorer entry point for directory search.
+     *
+     * @return an accessible command bound to the active directory permission
+     */
     Hyperlink directoryLink() {
         var link = new Hyperlink();
         link.textProperty().bind(messages.observable("openDirectory"));
@@ -415,7 +431,11 @@ final class ProfileNavigation extends VBox implements AutoCloseable {
         return link;
     }
 
-    /** @return right-hand directory relationship inspector */
+    /**
+     * Creates the relationship inspector for the workspace.
+     *
+     * @return the right-hand directory inspector dockable
+     */
     Dockable inspector() { return directory.inspector(); }
 
     /** Cancels outstanding authentication and closes all session resources. */

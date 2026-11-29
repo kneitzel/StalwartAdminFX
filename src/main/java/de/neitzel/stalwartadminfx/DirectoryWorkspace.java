@@ -3,6 +3,7 @@ package de.neitzel.stalwartadminfx;
 import de.neitzel.fx.docking.Dockable;
 import de.neitzel.fx.docking.DockableId;
 import de.neitzel.fx.i18n.Messages;
+import de.neitzel.net.jmap.stalwart.directory.DirectoryDomain;
 
 import javafx.application.Platform;
 import javafx.beans.InvalidationListener;
@@ -19,9 +20,13 @@ import java.util.function.Consumer;
  * context.
  */
 final class DirectoryWorkspace implements AutoCloseable {
+    /** Localized text shared by the directory grid, editors and inspector. */
     final Messages messages;
+    /** Current verified identity on the JavaFX application thread. */
     final ReadOnlyObjectProperty<ProfileSessions.Context> context;
+    /** Current progress and immutable index published by the active directory scan. */
     final SimpleObjectProperty<DirectoryLoad.State> state = new SimpleObjectProperty<>();
+    /** Session-scoped directory row displayed in the relationship inspector. */
     final SimpleObjectProperty<DirectoryIndex.Row> selected = new SimpleObjectProperty<>();
     private final ProfileSessions sessions;
     private final Consumer<String> open;
@@ -74,6 +79,33 @@ final class DirectoryWorkspace implements AutoCloseable {
                     if (context.get() == owner && owner == sessions.current() && browser != null)
                         browser.focusSearch();
                 });
+    }
+
+    /**
+     * Opens the registered domain for a selected queue recipient. If the directory has not yet been
+     * read or does not contain the domain, opens the domain search with the recipient's DNS name.
+     *
+     * @param owner session that supplied the selected envelope
+     * @param address exact selected SMTP recipient address
+     */
+    void showRecipientDomain(ProfileSessions.Context owner, String address) {
+        if (owner == null
+                || owner != context.get()
+                || owner != sessions.current()
+                || !owner.allows("sysDomainQuery")
+                || !owner.allows("sysDomainGet")) return;
+        int at = address.lastIndexOf('@');
+        if (at < 1 || at == address.length() - 1) return;
+        String dns = address.substring(at + 1);
+        var progress = state.get();
+        var domain = progress == null ? null : progress.index().domain(dns);
+        if (domain != null) {
+            activate(domain);
+        } else {
+            open.accept("server-" + owner.namespace() + "-DIRECTORY");
+            if (owner == sessions.current() && owner == context.get() && browser != null)
+                browser.findDomain(dns);
+        }
     }
 
     /** Reloads all permitted collections against the currently active identity. */
@@ -156,6 +188,53 @@ final class DirectoryWorkspace implements AutoCloseable {
         }
         selected.set(row);
         open.accept(DirectoryLocation.object(owner, row.key()));
+    }
+
+    /**
+     * Resolves the queue for a domain or a selected DNS alias against the active index and current
+     * permissions. An invalid DNS name, stale row or inaccessible queue yields no navigation
+     * target.
+     *
+     * @param domain originating domain row
+     * @param detail selected field, or null to use the primary name
+     * @return scoped queue docking address, or null if the address cannot be opened
+     */
+    String queueLocation(DirectoryIndex.Row domain, DirectoryIndex.Detail detail) {
+        var owner = context.get();
+        var current = state.get();
+        if (owner == null
+                || owner != sessions.current()
+                || !owner.allows("sysQueuedMessageQuery")
+                || !owner.allows("sysQueuedMessageGet")
+                || current == null
+                || domain == null
+                || current.index().row(domain.key()) != domain
+                || !(domain.record() instanceof DirectoryDomain record)) return null;
+        String dns =
+                detail != null
+                                && "dir.domainAlias".equals(detail.label())
+                                && record.aliases() != null
+                                && record.aliases().contains(detail.value())
+                        ? detail.value()
+                        : record.name();
+        if (dns == null || dns.isBlank()) return null;
+        try {
+            var location = QueueLocation.domain(owner, dns);
+            return QueueLocation.parse(location) == null ? null : location;
+        } catch (IllegalArgumentException invalidDns) {
+            return null;
+        }
+    }
+
+    /**
+     * Opens the selected domain queue only while its row, namespace and permissions remain valid.
+     *
+     * @param domain originating domain row from this authenticated workspace
+     * @param detail selected field, or null for the primary name
+     */
+    void openQueue(DirectoryIndex.Row domain, DirectoryIndex.Detail detail) {
+        var location = queueLocation(domain, detail);
+        if (location != null) open.accept(location);
     }
 
     /**

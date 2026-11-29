@@ -5,6 +5,8 @@ import de.neitzel.fx.view.ResultColumn;
 import de.neitzel.fx.view.ResultRow;
 import de.neitzel.grid.*;
 
+import de.neitzel.net.jmap.stalwart.directory.DirectoryDomain;
+
 import javafx.animation.PauseTransition;
 import javafx.geometry.Insets;
 import javafx.scene.control.*;
@@ -115,6 +117,10 @@ final class DirectoryBrowser extends VBox implements AutoCloseable {
                                 " ",
                                 name.apply(r),
                                 Objects.toString(r.address(), ""),
+                                r.record() instanceof DirectoryDomain domain
+                                                && domain.aliases() != null
+                                        ? String.join(" ", domain.aliases())
+                                        : "",
                                 ownerName(r),
                                 types.get(r.kind()),
                                 owner.profile().name(),
@@ -248,6 +254,19 @@ final class DirectoryBrowser extends VBox implements AutoCloseable {
         }
         progress.setText(model.progress(current));
         cancel.setDisable(current == null || current.done());
+    }
+
+    /**
+     * Narrows the directory to domains matching a queue recipient's DNS name or alias.
+     *
+     * @param dns name from the authenticated recipient envelope
+     */
+    void findDomain(String dns) {
+        kind.setValue(DirectoryIndex.Kind.DOMAIN.name());
+        search.setText(dns);
+        typing.stop();
+        filter();
+        focusSearch();
     }
 
     /** Focuses and selects the current search expression for this dockable. */

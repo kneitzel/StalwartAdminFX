@@ -30,6 +30,7 @@ final class WorkspaceFiles {
      */
     ServerProfiles profiles() { return profiles; }
 
+    /** Stable dockable IDs for the two locally persisted note editors. */
     static final List<String> NOTES = List.of("domain-note", "queue-note");
     private final Path directory;
     private final Gson json = WorkspaceJson.create();

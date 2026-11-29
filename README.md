@@ -116,3 +116,34 @@ Selektor, Algorithmus, Rotationsphase und verfügbare Zeitpunkte.
 Für die kontrollierte lokale Community-1.2.1-Umgebung startet
 `STALWART_FX_FIXTURE=<Fixture-Verzeichnis> ./mvnw -Dmaven.repo.local=<Entwicklungsablage> -Dtest=ControlledDirectoryIT test`
 den lesenden JavaFX-Integrationstest mit dem eingeschränkten Verzeichnisprofil.
+
+### Domain und Zustellung nebeneinander lesen
+
+Die Domain im Verzeichnis öffnen und **Empfängerwarteschlange öffnen** wählen.
+Die Queue zeigt Nachrichten mit mindestens einem Empfänger der gewählten DNS-Domain.
+Für einen Domainalias zunächst dessen Feld im Domaineditor markieren. Bei mehreren
+Empfängern öffnet **Nachricht untersuchen** den vollständigen Umschlag. Dort einen
+Empfänger markieren und **Empfängerdomain öffnen** wählen. Für einen bereits erfassten
+Domainnamen oder Alias öffnet sich derselbe Domaineditor. Bei noch ausstehender
+Erfassung oder unbekannter Domain öffnet sich die gefilterte Verzeichnissuche.
+
+Am Tabkopf mit Umschalt+F10 die Editorgruppe teilen. So lassen sich Verzeichniseintrag
+und Empfängerstatus nebeneinander lesen. Ein Sprachwechsel erhält die geöffneten Objekte.
+Ein reiner Queue-Lesezugang kann auch ohne Domainrechte Empfänger untersuchen. Die
+Profilzeile nennt die fehlenden Domainrechte. Im Verzeichnis kennzeichnet **Unvollständig**
+die betroffenen Quellen, etwa bei fehlenden Rechten für optionale Aufgaben.
+
+Der Standardtest `StandardCoreExampleTest` zeigt Java-Code für Discovery und
+`Core/echo` auf einer Loopback-Gegenstelle, die ausschließlich JMAP Core ankündigt.
+Für die gemeinsame Desktop-Abnahme startet `ControlledReadWorkbenchIT` den Arbeitsplatz
+mit einem vorbereiteten lokalen HTTPS-Testserver. Zusätzlich zu `profile.json` und
+`queue-ref.json` benötigt die Fixture `read-workbench-key.json` mit dem Feld `token`.
+Diesen kurzlebigen Schlüssel in der privaten Fixture mit Queue- und Verzeichnis-Leserechten
+einrichten und ihm die optionalen Task-Rechte entziehen. Der reine Queue-Test verwendet
+weiterhin den Eintrag `queue` aus `desktop-keys.json`.
+
+```sh
+./mvnw "-Dmaven.repo.local=$repo" -Dtest=StandardCoreExampleTest,DirectoryWorkspaceTest test
+STALWART_FX_FIXTURE="$fixture" ./mvnw "-Dmaven.repo.local=$repo" \
+  -Dtest=ControlledReadWorkbenchIT,ControlledQueueIT test
+```

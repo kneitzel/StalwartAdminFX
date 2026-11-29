@@ -375,6 +375,134 @@ class DirectoryWorkspaceTest {
         }
     }
 
+    @Test
+    void delayedDomainReadCannotReplaceAnotherProfilesEditorWithTheSameWireId(
+            FxFixture fx, @TempDir Path path) throws Exception {
+        var delayed = new java.util.concurrent.atomic.AtomicBoolean();
+        var entered = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var returned = new java.util.concurrent.CountDownLatch(1);
+        try (var first = new ProfileSessionsTest.Server("sysDomainQuery");
+                var second = new ProfileSessionsTest.Server("sysDomainQuery")) {
+            serveDirectory(
+                    first,
+                    true,
+                    null,
+                    (type, record) -> {
+                        if ("x:Domain".equals(type) && "d".equals(record.get("id").getAsString())) {
+                            record.addProperty("name", "first.test");
+                            if (delayed.get()) {
+                                entered.countDown();
+                                try {
+                                    release.await(10, TimeUnit.SECONDS);
+                                } catch (InterruptedException interrupted) {
+                                    Thread.currentThread().interrupt();
+                                } finally {
+                                    returned.countDown();
+                                }
+                            }
+                        }
+                    });
+            serveDirectory(
+                    second,
+                    false,
+                    null,
+                    (type, record) -> {
+                        if ("x:Domain".equals(type) && "d".equals(record.get("id").getAsString()))
+                            record.addProperty("name", "second.test");
+                    });
+            var catalog = new ServerProfiles(path);
+            var firstProfile = first.profile();
+            var secondProfile = second.profile();
+            catalog.save(firstProfile);
+            catalog.save(secondProfile);
+            var window =
+                    fx.call(
+                            () -> {
+                                var stage = new Stage();
+                                var workspace =
+                                        new Workspace(
+                                                stage, new WorkspaceFiles(path), Locale.ENGLISH);
+                                stage.show();
+                                return new Window(stage, workspace);
+                            });
+            try {
+                login(fx, window, firstProfile);
+                openRecord(fx, window, "DOMAIN", "first.test", "d:d");
+                var firstId =
+                        fx.call(
+                                () ->
+                                        new de.neitzel.fx.docking.DockableId(
+                                                DirectoryLocation.object(
+                                                        window.workspace.sessions().current(),
+                                                        "d:d")));
+                fx.run(
+                        () -> {
+                            delayed.set(true);
+                            button(window, "openDirectory").fire();
+                            button(window, "directoryRefresh").fire();
+                        });
+                assertTrue(entered.await(5, TimeUnit.SECONDS));
+                login(fx, window, secondProfile);
+                openRecord(fx, window, "DOMAIN", "second.test", "d:d");
+                var secondId =
+                        fx.call(
+                                () ->
+                                        new de.neitzel.fx.docking.DockableId(
+                                                DirectoryLocation.object(
+                                                        window.workspace.sessions().current(),
+                                                        "d:d")));
+                assertNotEquals(firstId, secondId);
+                release.countDown();
+                assertTrue(returned.await(5, TimeUnit.SECONDS));
+                fx.run(
+                        () -> {
+                            var docking = window.workspace.docking();
+                            var old = docking.findDockable(firstId).orElseThrow().getContent();
+                            var active = docking.findDockable(secondId).orElseThrow().getContent();
+                            assertNull(old.lookup("#directoryDetails"));
+                            assertNotNull(old.lookup("#areaAccess"));
+                            assertEquals(
+                                    "second.test",
+                                    ((Label) active.lookup("#directoryTitle")).getText());
+                            button(window, "openDirectory").fire();
+                            var status = text(window, "directoryProgress");
+                            assertTrue(
+                                    status.contains("Task")
+                                            && status.contains("Permission missing"),
+                                    status);
+                        });
+            } finally {
+                release.countDown();
+                fx.run(window.stage::hide);
+            }
+        }
+    }
+
+    private static void login(FxFixture fx, Window window, ServerProfile profile) throws Exception {
+        fx.run(
+                () -> {
+                    @SuppressWarnings("unchecked")
+                    var profiles =
+                            (ComboBox<ServerProfile>)
+                                    window.stage.getScene().lookup("#serverProfiles");
+                    profiles.setValue(profile);
+                    ((PasswordField) window.stage.getScene().lookup("#profileKey"))
+                            .setText("fixtureKey");
+                    button(window, "profileConnect").fire();
+                });
+        await(
+                fx,
+                () ->
+                        !button(window, "openDirectory").isDisabled()
+                                && window.workspace
+                                        .sessions()
+                                        .current()
+                                        .profile()
+                                        .id()
+                                        .equals(profile.id()));
+    }
+
     private static List<DirectoryIndex.Detail> detailValues(Window window) {
         @SuppressWarnings("unchecked")
         var list =

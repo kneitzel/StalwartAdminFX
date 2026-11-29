@@ -11,6 +11,10 @@ final class DirectoryDetails extends VBox {
     private final Label title = new Label(), status = new Label();
     private final ListView<DirectoryIndex.Detail> items = new ListView<>();
     private final Button follow = new Button();
+
+    /** Opens the queue for the current primary DNS name or selected alias. */
+    private final Button queue = new Button();
+
     private DirectoryLoad.State state;
     private DirectoryIndex.Row row;
 
@@ -27,6 +31,14 @@ final class DirectoryDetails extends VBox {
         status.setWrapText(true);
         items.setId("directoryDetails");
         follow.setId("directoryFollow");
+        queue.setId("directoryQueue");
+        queue.managedProperty().bind(queue.visibleProperty());
+        items.getSelectionModel()
+                .selectedItemProperty()
+                .addListener(
+                        (o, before, after) ->
+                                queue.setDisable(model.queueLocation(row, after) == null));
+        queue.setOnAction(e -> model.openQueue(row, items.getSelectionModel().getSelectedItem()));
         items.setCellFactory(
                 view ->
                         new ListCell<>() {
@@ -61,7 +73,7 @@ final class DirectoryDetails extends VBox {
                     if (e.getClickCount() == 2) navigate();
                 });
         VBox.setVgrow(items, Priority.ALWAYS);
-        getChildren().addAll(title, status, items, follow);
+        getChildren().addAll(title, status, items, new FlowPane(8, 4, follow, queue));
     }
 
     /** Assigns distinct accessibility and test IDs for the persistent inspector tool. */
@@ -70,6 +82,7 @@ final class DirectoryDetails extends VBox {
         title.setId("inspectorTitle");
         items.setId("inspectorFields");
         follow.setId("inspectorFollow");
+        queue.setId("inspectorQueue");
     }
 
     /**
@@ -89,6 +102,10 @@ final class DirectoryDetails extends VBox {
         title.setText(value == null ? model.text("dir.select") : model.name(value));
         status.setText(progress == null ? "" : model.progress(progress));
         follow.setText(model.text("dir.follow"));
+        queue.setText(model.text("dir.queue"));
+        queue.setVisible(value != null && value.kind() == DirectoryIndex.Kind.DOMAIN);
+        queue.setDisable(
+                model.queueLocation(value, items.getSelectionModel().getSelectedItem()) == null);
         if (changed) {
             var fields = new java.util.ArrayList<DirectoryIndex.Detail>();
             if (value != null) {
