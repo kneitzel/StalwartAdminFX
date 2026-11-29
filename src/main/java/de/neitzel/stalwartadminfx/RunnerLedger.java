@@ -8,6 +8,9 @@ import java.util.*;
 
 /** Durable scheduling cursor, alarm state and public, replayable webhook outbox. */
 final class RunnerLedger {
+    /** Creates an empty runner ledger before saved schedules and events are restored. */
+    RunnerLedger() {}
+
     /** Codec for checkpoint files owned by this runner. */
     private static final Gson JSON = new Gson();
 
@@ -28,6 +31,9 @@ final class RunnerLedger {
 
     /** Persistent progress for a single scheduled profile. The claim is written before a send. */
     static final class Slot {
+        /** Starts an unmeasured schedule slot before its first scheduled run. */
+        Slot() {}
+
         /** Earliest time at which a new execution may start, in UTC epoch milliseconds. */
         long nextAt;
 
@@ -52,6 +58,9 @@ final class RunnerLedger {
 
     /** A public monitoring transition. UUIDs enable deduplication after an uncertain export. */
     static final class Event {
+        /** Creates an event record for a runner transition or a restored notification. */
+        Event() {}
+
         /** Stable delivery identifier used by webhook receivers for deduplication. */
         UUID id;
 
