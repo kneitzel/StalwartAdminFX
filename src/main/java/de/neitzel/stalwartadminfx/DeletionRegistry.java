@@ -73,8 +73,19 @@ final class DeletionRegistry implements DomainDeletion.Access {
         var directory =
                 new de.neitzel.net.jmap.stalwart.directory.StalwartDirectory(
                         owner.client(), owner.session(), owner.accountId(), owner.schema());
+        var kind=step.kind();
+        if(step.effect()==DeletionPlan.Effect.BLOCKER) {
+            kind=switch(step.key()){
+                case "x:Domain" -> RegistryWriter.Kind.DOMAIN;
+                case "x:Account" -> RegistryWriter.Kind.ACCOUNT;
+                case "x:DkimSignature" -> RegistryWriter.Kind.DKIM;
+                case "x:MailingList" -> RegistryWriter.Kind.MAILING_LIST;
+                default -> null;
+            };
+            if(kind==null || !owner.allows("sys"+kind.wire().substring(2)+"Get"))return DeletionPlan.Observation.INCONCLUSIVE;
+        }
         var collection =
-                switch (step.kind()) {
+                switch (kind) {
                     case DOMAIN -> directory.domains();
                     case ACCOUNT -> directory.accounts();
                     case DKIM -> directory.dkimSignatures();
@@ -88,6 +99,10 @@ final class DeletionRegistry implements DomainDeletion.Access {
         try {
             var result =
                     sessions.read(owner, ignored -> read.result().toCompletableFuture()).join();
+            if(step.effect()==DeletionPlan.Effect.BLOCKER) {
+                return result.status()==de.neitzel.net.jmap.core.JmapReadResult.Status.COMPLETE
+                        && result.notFound().contains(step.id()) ? DeletionPlan.Observation.ABSENT : DeletionPlan.Observation.INCONCLUSIVE;
+            }
             var settings =
                     sessions.read(
                                     owner,

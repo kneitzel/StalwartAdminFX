@@ -16,11 +16,18 @@ class DomainDeletionTest {
     final List<DeletionPlan.Step> sent = new CopyOnWriteArrayList<>();
     final List<DomainDeletion.View> events = new CopyOnWriteArrayList<>();
     volatile boolean active = true;
+    boolean verifiedMissing;
     java.util.function.Function<DeletionPlan.Step, RegistryWriteResult> reply = s -> applied(s);
     final DomainDeletion.Access access =
             new DomainDeletion.Access() {
                 public DeletionPlan read() {
                     return plan();
+                }
+
+                @Override public DeletionPlan.Observation verify(DeletionPlan.Step step, DeletionPlan plan) {
+                    if (step.effect()==DeletionPlan.Effect.BLOCKER)
+                        return verifiedMissing && step.key().equals("x:Account") ? DeletionPlan.Observation.ABSENT : DeletionPlan.Observation.INCONCLUSIVE;
+                    return plan.observe(step);
                 }
 
                 public boolean current() {
@@ -158,6 +165,28 @@ class DomainDeletionTest {
         run.selectAll(true);
         run.start().get();
         assertEquals(2, sent.size());
+    }
+
+    @Test void unknownForeignAccountVariantMakesItsAliasAnExplicitLockedDependency() throws Exception {
+        var external=data.accounts.get("u");
+        data.accounts.put("u",account("u","FutureVariant","else",Set.of(),external.aliases()));
+        var run=new DomainDeletion(access,events::add);
+        run.refresh().get();
+        assertTrue(run.view().rows().stream().anyMatch(row->row.step().effect()==DeletionPlan.Effect.BLOCKER && row.step().id().equals("u")));
+        run.selectAll(true);run.start().get();
+        assertTrue(sent.stream().noneMatch(step->step.domain() || step.id().equals("u")));
+    }
+
+    @Test void previouslyUnresolvableServerBlockerClearsOnlyAfterDirectNotFound() throws Exception {
+        data.accounts.clear();
+        var run=new DomainDeletion(access,events::add);
+        run.refresh().get();
+        reply=step->new RegistryWriteResult(RegistryWriteResult.Status.REJECTED,step.id(),"objectIsLinked",
+                List.of(new DirectoryReference("x:Account","elsewhere")));
+        run.start().get();run.refresh().get();run.start().get();assertEquals(1,sent.size());
+        verifiedMissing=true;
+        run.refresh().get();reply=this::applied;run.start().get();
+        assertEquals(2,sent.size());assertFalse(data.domains.containsKey("d"));
     }
 
     @Test

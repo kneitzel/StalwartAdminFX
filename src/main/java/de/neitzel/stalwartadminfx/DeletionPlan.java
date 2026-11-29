@@ -120,7 +120,12 @@ final class DeletionPlan {
                             owner.record() instanceof DirectoryAccount account
                                     ? account.variant()
                                     : "";
-                    if (owner.record() instanceof DirectoryAccount && !known(variant)) continue;
+                    if ((owner.record() instanceof DirectoryAccount && !known(variant))
+                            || a.name()==null || a.enabled()==null) {
+                        var locked=blocker(kind.wire(),a.owner().id());
+                        if (!foreign.contains(locked)) foreign.add(locked);
+                        continue;
+                    }
                     if (a.name() != null && a.enabled() != null)
                         foreign.add(
                                 new Step(

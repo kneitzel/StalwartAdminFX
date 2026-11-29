@@ -235,7 +235,7 @@ final class DomainDeletion {
                                 check(active, ticket);
                                 uncertain =
                                         order.stream()
-                                                .filter(step -> status.get(step) == Status.UNKNOWN)
+                                                .filter(step -> status.get(step) == Status.UNKNOWN || unresolved.containsKey(step))
                                                 .toList();
                             }
                             var verified =
@@ -290,7 +290,8 @@ final class DomainDeletion {
             var link =
                     new de.neitzel.net.jmap.stalwart.directory.DirectoryReference(
                             blocked.key(), blocked.id());
-            var resolved = fresh.links(link, cause);
+            var resolved = verified.get(blocked) == DeletionPlan.Observation.ABSENT
+                    ? List.<DeletionPlan.Step>of() : fresh.links(link, cause);
             if (resolved.stream().allMatch(DeletionPlan.Step::writable)) {
                 order.remove(blocked);
                 status.remove(blocked);
@@ -309,7 +310,14 @@ final class DomainDeletion {
         }
         for (var s : List.copyOf(order)) {
             var st = status.get(s);
-            if (!s.writable()) continue;
+            if (!s.writable()) {
+                if (s.effect()==DeletionPlan.Effect.BLOCKER && !unresolved.containsKey(s)
+                        && fresh.completeRelations() && !fresh.steps().contains(s)) {
+                    order.remove(s);
+                    status.remove(s);
+                }
+                continue;
+            }
             if (st == Status.DONE) {
                 if (fresh.steps().contains(s)) status.put(s, Status.OPEN);
                 continue;
