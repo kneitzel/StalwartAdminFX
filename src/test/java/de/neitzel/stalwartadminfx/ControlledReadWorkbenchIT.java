@@ -32,6 +32,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 /** Read-only qualification through the real desktop profile and directory controls. */
+@org.junit.jupiter.api.extension.ExtendWith(FixtureTrust.class)
 @FxTest
 @EnabledIfEnvironmentVariable(named = "STALWART_FX_FIXTURE", matches = ".+")
 class ControlledReadWorkbenchIT {
@@ -53,10 +54,6 @@ class ControlledReadWorkbenchIT {
         var origin = URI.create(config.get("base_url").getAsString());
         assertEquals("127.0.0.1", origin.getHost());
         assertEquals("https", origin.getScheme());
-        System.setProperty("javax.net.ssl.trustStore", config.get("truststore_file").getAsString());
-        System.setProperty(
-                "javax.net.ssl.trustStorePassword",
-                config.get("truststore_password").getAsString());
         new ServerProfiles(path)
                 .save(
                         new ServerProfile(

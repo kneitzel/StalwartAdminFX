@@ -11,6 +11,8 @@ import java.util.regex.Pattern;
 
 /** Translates passive source observations into display rows scoped to one active profile. */
 final class TelemetryRows {
+    /** Creates an empty observation set without preceding counter samples. */
+    TelemetryRows() {}
     /**
      * One display sample, with source measurement time independent of local observation time.
      *

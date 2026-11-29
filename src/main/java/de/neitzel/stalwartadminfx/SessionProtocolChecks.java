@@ -16,6 +16,7 @@ final class SessionProtocolChecks implements ProtocolChecks.Service {
     private final ProfileSessions sessions;
 
     /**
+     * Binds authenticated probes to the current workbench session.
      * @param sessions workbench's session owner and credential boundary
      */
     SessionProtocolChecks(ProfileSessions sessions) {

@@ -46,7 +46,8 @@ final class CheckSession {
          * @param directory local probe directory or null for history only
          */
         Profile(UUID id,String name,String target,Path directory) { this(id,name,target,directory,null); }
-        /** @return whether the selection has a current executable configuration */
+        /** Checks the current selection.
+     * @return whether the selection has a current executable configuration */
         boolean runnable() { return directory != null || protocol != null; }
     }
 

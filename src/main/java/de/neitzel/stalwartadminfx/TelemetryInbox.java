@@ -5,7 +5,9 @@ import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
-/** Bounded handoff from one sequential HTTP event subscription to the JavaFX thread. */
+/** Bounded handoff from one sequential HTTP event subscription to the JavaFX thread.
+ * @param <T> immutable observation frame type
+ */
 final class TelemetryInbox<T> {
     private final ArrayDeque<T> waiting = new ArrayDeque<>();
     private final Consumer<Runnable> dispatch;
