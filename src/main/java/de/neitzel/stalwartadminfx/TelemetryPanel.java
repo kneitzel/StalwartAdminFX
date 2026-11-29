@@ -48,6 +48,7 @@ final class TelemetryPanel implements AutoCloseable {
     private final InvalidationListener auth = ignored -> resetOwner();
     private final InvalidationListener locale = ignored -> translate();
     private CompletableFuture<TelemetrySnapshot> pending;
+    private TelemetryInbox<TelemetrySnapshot> inbox;
     private long generation;
     private boolean closed;
     private boolean choosingQueue;
@@ -309,6 +310,7 @@ final class TelemetryPanel implements AutoCloseable {
      */
     private void stop(boolean markGap) {
         generation++;
+        if(inbox!=null){inbox.close();inbox=null;}
         if (pending != null) {
             if (markGap && live()) gapAt = Instant.now();
             pending.cancel(true);
@@ -337,14 +339,15 @@ final class TelemetryPanel implements AutoCloseable {
         state = live() ? "tel.listening" : "tel.loading";
         try {
             var api = sessions.telemetry(current);
-            if (live())
-                pending =
-                        api.live(
-                                selected,
-                                snapshot ->
-                                        Platform.runLater(
-                                                () -> accept(ticket, current, snapshot, false)));
-            else if (selected == Source.PROMETHEUS) {
+            if (live()) {
+                var incoming = new TelemetryInbox<TelemetrySnapshot>(32, Platform::runLater, (lost, frames)->{
+                    if (!valid(ticket,current)) return;
+                    if(lost){gapAt=Instant.now(); rows.reset();}
+                    for(var frame:frames)accept(ticket,current,frame,false);
+                });
+                inbox=incoming;
+                pending=api.live(selected,incoming::offer);
+            } else if (selected == Source.PROMETHEUS) {
                 String header = scrape.getText().isBlank() ? null : scrape.getText();
                 pending = api.scrape(() -> header);
             } else pending = api.history(selected, query(selected));
@@ -355,6 +358,9 @@ final class TelemetryPanel implements AutoCloseable {
                                     Platform.runLater(
                                             () -> {
                                                 if (!valid(ticket, current)) return;
+                                                if (inbox != null) {
+                                                    inbox.drain();inbox.close();inbox=null;
+                                                }
                                                 pending = null;
                                                 if (error == null)
                                                     accept(ticket, current, snapshot, true);
