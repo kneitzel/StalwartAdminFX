@@ -4,7 +4,7 @@ StalwartAdminFX ist ein JavaFX-Arbeitsplatz zur Verwaltung und Überwachung von 
 
 ## Bauen und starten
 
-Voraussetzung ist ein JDK 25 ab Wartungsstand 25.0.5.1. Maven bezieht NeitzelLib 1.0.8 aus der Gitea-Registry. Mit `./mvnw -v` lässt sich das tatsächlich verwendete JDK prüfen. Unter Linux benötigt der Image-Build außerdem `objcopy` (auf Debian und Ubuntu im Paket `binutils`).
+Voraussetzung ist ein JDK 25 ab Wartungsstand 25.0.5.1. Maven bezieht NeitzelLib 1.0.8 aus dem auf GitHub gehosteten Maven-Repository. Mit `./mvnw -v` lässt sich das tatsächlich verwendete JDK prüfen. Unter Linux benötigt der Image-Build außerdem `objcopy` (auf Debian und Ubuntu im Paket `binutils`).
 
 ```sh
 ./mvnw clean verify
@@ -367,3 +367,7 @@ die Bereinigung. Registry-ID und generierter Domainname werden erneut geprüft. 
 ```sh
 STALWART_DOMAIN_SETUP_WRITE=1 STALWART_FX_FIXTURE="$fixture" ./mvnw "-Dmaven.repo.local=$repo" -Dtest=ControlledDomainSetupIT test
 ```
+
+## Lizenz
+
+Dieses Projekt steht unter der [MIT-Lizenz](LICENSE).
