@@ -1,5 +1,9 @@
 package de.neitzel.stalwartadminfx;
 
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.experimental.Accessors;
+
 import com.google.gson.Gson;
 import de.neitzel.fx.docking.LayoutSnapshot;
 import javafx.geometry.Rectangle2D;
@@ -15,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 /** Reads local workspace data at startup and atomically replaces files on save. */
+@Accessors(fluent = true)
 final class WorkspaceFiles {
     /**
      * Application preferences alongside the versioned docking layout.
@@ -25,24 +30,34 @@ final class WorkspaceFiles {
      */
     record Saved(LayoutSnapshot layout, Rectangle2D frame, String language, String theme) { }
 
-    /** Gives the workspace its validated profile catalog.
-     * @return catalog, or null if its metadata is unreadable
-     */
-    ServerProfiles profiles() { return profiles; }
-
     /** Stable dockable IDs for the two locally persisted note editors. */
     static final List<String> NOTES = List.of("domain-note", "queue-note");
-    /** Absolute application configuration directory. */
+    /**
+     * Returns the base directory for local workspace files and diagnostic history.
+     * @return absolute directory chosen at launch
+     */
+    @Getter(AccessLevel.PACKAGE)
     private final Path directory;
     /** Codec supporting the versioned layout and typed docking identifiers. */
     private final Gson json = WorkspaceJson.create();
     /** In-memory note text indexed by stable dockable ID. */
     private final Map<String, String> notes = new ConcurrentHashMap<>();
-    /** Validated profile catalog, or null when its file could not be loaded. */
+    /** Gives the workspace its validated profile catalog.
+     * @return catalog, or null if its metadata is unreadable
+     */
+    @Getter(AccessLevel.PACKAGE)
     private ServerProfiles profiles;
-    /** Last loaded layout and preferences, or null for a fresh workspace. */
+    /**
+     * Exposes the layout loaded during startup.
+     * @return previous preferences or null for a fresh workspace
+     */
+    @Getter(AccessLevel.PACKAGE)
     private Saved saved;
-    /** Diagnostic from loading workspace state, or null on success. */
+    /**
+     * Reports a failure to read saved data.
+     * @return failure detail or null after successful startup
+     */
+    @Getter(AccessLevel.PACKAGE)
     private String loadError;
 
     /**
@@ -83,24 +98,6 @@ final class WorkspaceFiles {
         try { return Files.readString(directory.resolve(name)); }
         catch (NoSuchFileException absent) { return null; }
     }
-
-    /**
-     * Returns the base directory for local workspace files and diagnostic history.
-     * @return absolute directory chosen at launch
-     */
-    Path directory() { return directory; }
-
-    /**
-     * Exposes the layout loaded during startup.
-     * @return previous preferences or null for a fresh workspace
-     */
-    Saved saved() { return saved; }
-
-    /**
-     * Reports a failure to read saved data.
-     * @return failure detail or null after successful startup
-     */
-    String loadError() { return loadError; }
 
     /**
      * Looks up the most recently saved value without waiting for an in-flight disk write.
