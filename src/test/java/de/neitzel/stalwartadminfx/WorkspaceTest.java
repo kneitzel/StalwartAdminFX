@@ -89,6 +89,32 @@ class WorkspaceTest {
     }
 
     /**
+     * Verifies menu placement, live language changes and the About dialog owner.
+     * @param fx JavaFX fixture
+     * @param dir isolated workspace
+     * @throws Exception if the desktop fixture fails
+     */
+    @Test
+    void localizedHelpShowsBuild(FxFixture fx, @TempDir Path dir) throws Exception {
+        var window = open(fx, dir);
+        fx.run(() -> {
+            var bar = (MenuBar) window.stage.getScene().lookup(".menu-bar");
+            assertEquals(System.getProperty("os.name").startsWith("Mac"), bar.isUseSystemMenuBar());
+            var about = command(window, "about");
+            assertEquals("Help", about.getParentMenu().getText());
+            command(window, "german").fire();
+            assertEquals("Hilfe", about.getParentMenu().getText());
+            about.fire();
+            var dialog = Window.getWindows().stream().filter(Stage.class::isInstance).map(Stage.class::cast)
+                    .filter(w -> "Über StalwartAdminFX".equals(w.getTitle())).findFirst().orElseThrow();
+            assertSame(window.stage, dialog.getOwner());
+            assertTrue(((DialogPane) dialog.getScene().getRoot()).getHeaderText().matches("StalwartAdminFX [0-9].*"));
+            dialog.close();
+        });
+        close(fx, window);
+    }
+
+    /**
      * Checks initial area and tab counts, including both independent note editors.
      *
      * @param fx fixture for running or observing work on the JavaFX application thread

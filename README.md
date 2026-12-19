@@ -25,6 +25,7 @@ Die Tests starten JavaFX mit dem Headless-Toolkit. Sie bedienen die echten Fenst
 
 ## Arbeitsplatz bedienen
 
+- **Hilfe → Über StalwartAdminFX** zeigt Version, Lizenz und Laufzeit an. Unter macOS stehen die Menüs oben am Bildschirm, unter Windows und Linux im jeweiligen Fenster.
 - **Fenster** öffnet Explorer, Domainnotizen, Queue-Notizen, Inspektor und Betrieb. Mit Strg+1 bis Strg+5 gelangt man zum jeweiligen Fenster. Auf macOS verwendet man ⌘ statt Strg. Die Menüs und Tastenkürzel stehen auch in abgedockten Fenstern zur Verfügung.
 - In den **Notizen** Text eingeben. Ein Stern kennzeichnet Änderungen. Beim Schließen stehen Speichern, Verwerfen und Weiterarbeiten zur Auswahl. Während des Schließens bleiben die betroffenen Notizen schreibgeschützt. Nach Abbruch oder einem Speicherfehler können Sie im offenen Entwurf weiterarbeiten.
 - Am Tabkopf öffnet **Umschalt+F10** das Menü zum Teilen, Verschieben und Abdocken. Beim Öffnen verwendet das Menü die aktuelle Sprache. Ein verschobener Tab behält den Entwurf.

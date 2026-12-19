@@ -41,10 +41,12 @@ import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 
 import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
+import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -147,7 +149,7 @@ final class Workspace {
         DockingOptions options = new DockingOptions();
         options.setResourceBundle(messages);
         options.setFloatingWindowCustomizer(configuration ->
-                configuration.setMenuBarFactory(window -> menus()));
+                configuration.setMenuBarFactory(this::menus));
         options.setFallbackTarget(DockTarget.area("editors"));
         options.setBeforeShutdown(request -> {
             var saved = preserveInvalidLayout ? CompletableFuture.completedFuture(true) : saveLayout(request.snapshot());
@@ -155,7 +157,7 @@ final class Workspace {
                     : CompletableFuture.completedFuture(ShutdownDecision.CANCEL));
         });
         docking = DockingManager.attach(stage, pane, options);
-        shell.setTop(menus());
+        shell.setTop(menus(stage));
         stage.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN, event -> {
             profiles.close();
             themes.close();
@@ -211,9 +213,10 @@ final class Workspace {
 
     /**
      * Builds menus and shortcuts for opening panels, arranging the workspace and changing its appearance.
+     * @param owner main or detached window that owns these commands
      * @return main application menu bar
      */
-    private MenuBar menus() {
+    private MenuBar menus(Window owner) {
         Menu workspace = menu("workspace");
         workspace.getItems().addAll(item("save.layout", "Shortcut+Shift+S", () -> saveLayout(docking.snapshot())),
                 item("reset.layout", null, this::resetLayout),
@@ -230,7 +233,27 @@ final class Workspace {
                 item("dark", null, () -> selectTheme("dark")), new SeparatorMenuItem(),
                 item("german", null, () -> language.setLocale(Locale.GERMAN)),
                 item("english", null, () -> language.setLocale(Locale.ENGLISH)));
-        return new MenuBar(workspace, windows, appearance);
+        var help = menu("help");
+        help.getItems().add(item("about", null, () -> showAbout(owner)));
+        var bar = new MenuBar(workspace, windows, appearance, help);
+        bar.setUseSystemMenuBar(System.getProperty("os.name").startsWith("Mac"));
+        return bar;
+    }
+
+    /**
+     * Shows the local build and runtime independently of the current server profile.
+     * @param owner window that invoked the command
+     */
+    private void showAbout(Window owner) {
+        var dialog = new Alert(Alert.AlertType.INFORMATION);
+        dialog.initOwner(owner);
+        dialog.setTitle(messages.text("about"));
+        String version = ResourceBundle.getBundle("de.neitzel.stalwartadminfx.Build").getString("version");
+        dialog.setHeaderText("StalwartAdminFX " + version);
+        dialog.setContentText(messages.text("about.description")
+                + "\n\n© 2026 Konrad Neitzel · MIT"
+                + "\nJava " + System.getProperty("java.version") + " · JavaFX " + System.getProperty("javafx.version"));
+        dialog.show();
     }
 
     /** Restores the open panels to their defaults and accepts that layout for the next save. */
