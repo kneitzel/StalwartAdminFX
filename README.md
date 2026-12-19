@@ -2,6 +2,8 @@
 
 StalwartAdminFX ist ein JavaFX-Arbeitsplatz zur Verwaltung und Überwachung von Stalwart. Im Explorer finden Sie Domains, Konten, Gruppen, Listen und Aliase. Andockbare Editoren, Inspektor, Zustellqueue, Protokolle und Prüfverlauf lassen sich für mehrere Serverprofile anordnen. Die JavaFX-Oberfläche unterstützt Deutsch und Englisch.
 
+**[Produkthandbuch](docs/README.md)** · [Zustellprobleme untersuchen](docs/README.md#einsteigen-nach-anlass) · [Regeln, Code und Tests](docs/README.md#funktionsverzeichnis) · [Wiederanlauf](docs/README.md#wiederanlauf-und-abnahme)
+
 ## Bauen und starten
 
 Voraussetzung ist ein JDK 25 ab Wartungsstand 25.0.5.1. Maven bezieht NeitzelLib 1.0.11 aus der Gitea-Maven-Registry. Mit `./mvnw -v` lässt sich das tatsächlich verwendete JDK prüfen. Unter Linux benötigt der Image-Build außerdem `objcopy` (auf Debian und Ubuntu im Paket `binutils`).
@@ -10,6 +12,8 @@ Voraussetzung ist ein JDK 25 ab Wartungsstand 25.0.5.1. Maven bezieht NeitzelLib
 ./mvnw clean verify
 ./mvnw javafx:run
 ```
+
+Die späteren Unix-Beispiele mit `$repo` verwenden den absoluten Pfad zu einem lokalen Maven-Repository. Setzen Sie beispielsweise `repo="$HOME/.m2/repository"` oder lassen Sie das Argument `"-Dmaven.repo.local=$repo"` für die Maven-Standardeinstellung weg. `$fixture` bezeichnet ausschließlich ein vorbereitetes privates Testverzeichnis. Die Live- und Schreibprüfungen gehören nicht zum normalen Start.
 
 Die Maven-Phase `package` erzeugt mit `jpackage` automatisch ein App-Image für das aktuelle Betriebssystem und die aktuelle Architektur. Auch der oben gezeigte `clean verify`-Aufruf baut dieses Image. Das Image enthält den Desktop-Launcher, JavaFX und die Java-Laufzeit. Zum Weitergeben das vollständige Bundle bzw. Verzeichnis kopieren.
 

@@ -1,0 +1,136 @@
+# Reading order and approved local destinations. Paths are relative to the project root.
+
+[user]
+title = "Benutzerhandbuch"
+lang = "de"
+sections = [
+    "arbeitsplatz.use",
+    "anmeldung.use",
+    "verzeichnis.use",
+    "bearbeitung.use",
+    "standard.use",
+    "loeschung.use",
+    "einrichtung.use",
+    "queue.use",
+    "telemetrie.use",
+    "pruefungen.use",
+    "protokoll.use",
+    "post.use",
+    "runner.use",
+]
+references = [
+    "README.md#serverprofile-und-anmeldung",
+]
+
+[operator]
+title = "Betrieb und Fehlerbehebung"
+lang = "de"
+sections = [
+    "arbeitsplatz.run",
+    "anmeldung.run",
+    "verzeichnis.run",
+    "bearbeitung.run",
+    "standard.run",
+    "loeschung.run",
+    "einrichtung.run",
+    "queue.run",
+    "telemetrie.run",
+    "pruefungen.run",
+    "protokoll.run",
+    "post.run",
+    "runner.run",
+]
+references = [
+    "README.md#arbeitsplatz-bedienen",
+    "README.md#dns-listener-und-serverzustand-prüfen",
+    "README.md#eine-e-mail-zustellung-nachweisen",
+    "README.md#zeitgesteuerte-prüfungen-ohne-desktop",
+]
+
+[developer]
+title = "Entwicklerhandbuch"
+lang = "de"
+sections = [
+    "arbeitsplatz.design",
+    "anmeldung.design",
+    "verzeichnis.design",
+    "bearbeitung.design",
+    "standard.design",
+    "loeschung.design",
+    "einrichtung.design",
+    "queue.design",
+    "telemetrie.design",
+    "pruefungen.design",
+    "protokoll.design",
+    "post.design",
+    "runner.design",
+]
+references = [
+    "src/main/java/de/neitzel/stalwartadminfx/BrowserLogin.java",
+    "src/main/java/de/neitzel/stalwartadminfx/CheckSession.java",
+    "src/main/java/de/neitzel/stalwartadminfx/CredentialVault.java",
+    "src/main/java/de/neitzel/stalwartadminfx/DefaultDomainBackend.java",
+    "src/main/java/de/neitzel/stalwartadminfx/DefaultDomainEditor.java",
+    "src/main/java/de/neitzel/stalwartadminfx/DeletionPlan.java",
+    "src/main/java/de/neitzel/stalwartadminfx/DeletionRegistry.java",
+    "src/main/java/de/neitzel/stalwartadminfx/DeletionWindows.java",
+    "src/main/java/de/neitzel/stalwartadminfx/DirectoryBrowser.java",
+    "src/main/java/de/neitzel/stalwartadminfx/DirectoryDetails.java",
+    "src/main/java/de/neitzel/stalwartadminfx/DirectoryEditDialog.java",
+    "src/main/java/de/neitzel/stalwartadminfx/DirectoryEditGateway.java",
+    "src/main/java/de/neitzel/stalwartadminfx/DirectoryLocation.java",
+    "src/main/java/de/neitzel/stalwartadminfx/DirectoryWorkspace.java",
+    "src/main/java/de/neitzel/stalwartadminfx/DomainSetupWindow.java",
+    "src/main/java/de/neitzel/stalwartadminfx/Draft.java",
+    "src/main/java/de/neitzel/stalwartadminfx/MailEditor.java",
+    "src/main/java/de/neitzel/stalwartadminfx/Main.java",
+    "src/main/java/de/neitzel/stalwartadminfx/OperationsView.java",
+    "src/main/java/de/neitzel/stalwartadminfx/ProfileEditor.java",
+    "src/main/java/de/neitzel/stalwartadminfx/ProfileNavigation.java",
+    "src/main/java/de/neitzel/stalwartadminfx/ProtocolEditor.java",
+    "src/main/java/de/neitzel/stalwartadminfx/QueueDocument.java",
+    "src/main/java/de/neitzel/stalwartadminfx/QueueLocation.java",
+    "src/main/java/de/neitzel/stalwartadminfx/QueuePanel.java",
+    "src/main/java/de/neitzel/stalwartadminfx/RunnerConfig.java",
+    "src/main/java/de/neitzel/stalwartadminfx/RunnerExport.java",
+    "src/main/java/de/neitzel/stalwartadminfx/RunnerLedger.java",
+    "src/main/java/de/neitzel/stalwartadminfx/RunnerMain.java",
+    "src/main/java/de/neitzel/stalwartadminfx/RunnerTargets.java",
+    "src/main/java/de/neitzel/stalwartadminfx/ServerProfiles.java",
+    "src/main/java/de/neitzel/stalwartadminfx/SessionProtocolChecks.java",
+    "src/main/java/de/neitzel/stalwartadminfx/StalwartAdminApp.java",
+    "src/main/java/de/neitzel/stalwartadminfx/TelemetryDocument.java",
+    "src/main/java/de/neitzel/stalwartadminfx/TelemetryGrid.java",
+    "src/main/java/de/neitzel/stalwartadminfx/TelemetryPanel.java",
+    "src/main/java/de/neitzel/stalwartadminfx/TelemetryRows.java",
+    "src/main/java/de/neitzel/stalwartadminfx/WorkspaceJson.java",
+    "src/main/java/de/neitzel/stalwartadminfx/checks/CheckPlan.java",
+    "src/main/java/de/neitzel/stalwartadminfx/checks/CheckRun.java",
+    "src/main/java/de/neitzel/stalwartadminfx/checks/mail/Inbox.java",
+    "src/main/java/de/neitzel/stalwartadminfx/checks/mail/MailTarget.java",
+    "src/main/java/de/neitzel/stalwartadminfx/checks/mail/MailTargets.java",
+    "src/main/java/de/neitzel/stalwartadminfx/checks/mail/MailTransports.java",
+    "src/main/java/de/neitzel/stalwartadminfx/checks/protocol/DnsCheck.java",
+    "src/main/java/de/neitzel/stalwartadminfx/checks/protocol/ListenerCheck.java",
+    "src/main/java/de/neitzel/stalwartadminfx/checks/protocol/ProtocolTarget.java",
+    "src/main/java/de/neitzel/stalwartadminfx/checks/protocol/ProtocolTargets.java",
+]
+
+[specification]
+title = "Fachliche Spezifikation"
+lang = "de"
+chapters = [
+    "docs/topics/arbeitsplatz.md",
+    "docs/topics/anmeldung.md",
+    "docs/topics/verzeichnis.md",
+    "docs/topics/bearbeitung.md",
+    "docs/topics/standard.md",
+    "docs/topics/loeschung.md",
+    "docs/topics/einrichtung.md",
+    "docs/topics/queue.md",
+    "docs/topics/telemetrie.md",
+    "docs/topics/pruefungen.md",
+    "docs/topics/protokoll.md",
+    "docs/topics/post.md",
+    "docs/topics/runner.md",
+]
