@@ -40,6 +40,7 @@ class RunnerNotificationTest {
         var events = new CopyOnWriteArrayList<String>();
         var keys = new CopyOnWriteArrayList<String>();
         var credentials = new CopyOnWriteArrayList<String>();
+        var deliveries = new CopyOnWriteArrayList<Integer>();
         webhook.createContext(
                 "/alarm",
                 ex -> {
@@ -50,7 +51,10 @@ class RunnerNotificationTest {
                                         java.nio.charset.StandardCharsets.UTF_8));
                         keys.add(ex.getRequestHeaders().getFirst("Idempotency-Key"));
                         credentials.add(ex.getRequestHeaders().getFirst("Authorization"));
-                        ex.sendResponseHeaders(events.size() == 1 ? 503 : 204, -1);
+                        int response = events.size() == 1 ? 503 : 204;
+                        deliveries.add(response);
+                        System.out.println("Loopback notification " + Instant.now() + " HTTP " + response);
+                        ex.sendResponseHeaders(response, -1);
                     }
                 });
         webhook.start();
@@ -132,10 +136,20 @@ class RunnerNotificationTest {
                 runner.drain();
                 runner.collect();
             }
+            assertEquals(List.of(503), deliveries);
             try (var runner = new ScheduledRunner(dir, clock, env::get)) {
                 runner.tick();
                 runner.drain();
                 runner.collect();
+                assertEquals(List.of(503, 204), deliveries);
+                // Cross the retry window without a heartbeat gap or another scheduled mail check.
+                for (int step = 0; step < 7; step++) {
+                    clock.advance(5);
+                    runner.tick();
+                    runner.drain();
+                    runner.collect();
+                }
+                assertEquals(List.of(503, 204), deliveries);
                 assertEquals(
                         1,
                         de.neitzel.stalwartadminfx.checks.CheckEngine.snapshot(
@@ -143,7 +157,10 @@ class RunnerNotificationTest {
                                 .size());
             }
             assertEquals(2, events.size());
-            assertEquals(keys.getFirst(), keys.getLast());
+            assertNotNull(keys.getFirst());
+            assertEquals(UUID.fromString(keys.getFirst()).toString(), keys.getLast());
+            assertEquals(keys.getFirst(), com.google.gson.JsonParser.parseString(events.getFirst())
+                    .getAsJsonObject().get("id").getAsString());
             assertEquals(events.getFirst(), events.getLast());
             assertTrue(events.getFirst().contains("ALARM"));
             assertEquals(List.of("Bearer secret-marker", "Bearer secret-marker"), credentials);
