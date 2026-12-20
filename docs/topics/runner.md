@@ -36,6 +36,6 @@ Bei fehlenden Messungen zuerst Uhr, Wartungsfenster, Prozess und Schreibzugriff 
 | Regel | Code | Nachweis und Grenzen |
 | --- | --- | --- |
 | RUN-01 | [ScheduledRunner.java](../../src/main/java/de/neitzel/stalwartadminfx/ScheduledRunner.java#L108) | [RunnerTest.java](../../src/test/java/de/neitzel/stalwartadminfx/RunnerTest.java#L155) · Die Prüfung blockiert ein Ziel über den nächsten Termin hinaus. |
-| RUN-02 | [ScheduledRunner.java](../../src/main/java/de/neitzel/stalwartadminfx/ScheduledRunner.java#L218) | [RunnerNotificationTest.java](../../src/test/java/de/neitzel/stalwartadminfx/RunnerNotificationTest.java#L33) · Lokaler HTTPS-Empfang ist geprüft. Die Zustellung an das tatsächlich betriebene Alarmsystem separat abnehmen. |
+| RUN-02 | [ScheduledRunner.java](../../src/main/java/de/neitzel/stalwartadminfx/ScheduledRunner.java#L218) | **Teilweise** · [RunnerNotificationTest](../../src/test/java/de/neitzel/stalwartadminfx/RunnerNotificationTest.java) (8e20ed3, macOS ARM64, OpenJDK 25.0.5.1) · Der lokale HTTPS-Empfänger meldete 503, nach dem Neustart 204 für dieselbe Ereignis-ID und denselben Idempotenzschlüssel. In 35 weiteren simulierten Sekunden blieb es bei zwei Anfragen. Das freigegebene Zeitfenster und ein separates Ziel ohne Alarmierung im betriebenen Alarmsystem fehlen. |
 
 [Produkthandbuch](../README.md)
