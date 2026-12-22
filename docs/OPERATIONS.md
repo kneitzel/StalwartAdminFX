@@ -4,6 +4,8 @@
 
 Wählen Sie den betroffenen Arbeitsablauf. Prüfen Sie vor der Wiederholung eines Schreibvorgangs zuerst den gespeicherten Zustand.
 
+Zur Abnahme · [Alarmzustellung nach Neustart](#alarmzustellung-nach-neustart)
+
 ## Inhalt
 
 1. [Arbeitsplatz und Notizen wiederherstellen](#arbeitsplatz-und-notizen-wiederherstellen)
@@ -97,3 +99,12 @@ Nach verlorener Bestätigung den Zielzustand untersuchen. Vermeiden Sie eine zwe
 <!-- relates: RUN-01 RUN-02 -->
 
 Bei fehlenden Messungen zuerst Uhr, Wartungsfenster, Prozess und Schreibzugriff prüfen. Änderungen an [Zeitplan und Referenzen](../README.md#zeitgesteuerte-prüfungen-ohne-desktop) benötigen einen Neustart. Prüfen Sie nach einem Ausfall den unabhängigen Alarmweg sowie das Ergebnis pro Ziel.
+
+## Alarmzustellung nach Neustart
+
+**RUN-02/A · Betrieb und Empfängerverantwortliche.** Ein Testfenster vereinbaren und eine getrennte Route am betriebenen Alarmkanal bereitstellen. Sie darf keine Rufbereitschaft auslösen. Ausschließlich ein temporäres Runner-Verzeichnis und ein synthetisches fehlerhaftes Mailziel verwenden. Ohne bestätigte Trennung abbrechen.
+
+1. Revision, Testzeitraum und Prüfer festhalten. Nur auf der Testroute vorübergehend HTTP 503 zurückgeben. Einen Testalarm erzeugen, die ausstehende Zustellung prüfen und den Runner geordnet stoppen.
+2. Dieselbe Route auf eine erfolgreiche Antwort umstellen und mit demselben Verzeichnis neu starten. Der unabhängige Empfänger bestätigt Eingang und Zuordnung zum Testfall. Ereignis-ID und Idempotenzschlüssel müssen beim Wiederholungsversuch übereinstimmen.
+3. Nach der Bestätigung den nächsten Zustellzyklus abwarten. Der Eintrag muss aus der Warteschlange verschwunden sein und der Empfänger darf keine weitere Zustellung für dieses Ereignis melden.
+4. Test stoppen, Route zurücksetzen, Konfiguration und Testverzeichnis entfernen. Bei unerwarteten Adressaten sofort stoppen und den Betrieb informieren. Nur Zeitpunkte, Statuscodes, Vergleichsergebnis, Anzahl der Zustellungen und anonymisierte Empfängerbestätigung festhalten. Keine Schlüssel, Nutzdaten oder Zugangsdaten übernehmen.
