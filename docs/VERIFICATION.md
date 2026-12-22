@@ -1,5 +1,7 @@
 # StalwartAdminFX · Prüfbewertung
 
+[Offene Prüfungen](#remaining-checks)
+
 [Benutzerhandbuch](USER_GUIDE.md) · [Betrieb und Fehlerbehebung](OPERATIONS.md) · [Entwicklung](DEVELOPMENT.md) · [Spezifikation](SPECIFICATION.md) · [Übersicht](README.md)
 
 Die Kennungen verbinden das erwartete Verhalten mit den zugehörigen Prüfungen.
@@ -235,3 +237,9 @@ Stand der fachlichen Bewertung vom Dezember 2026. **Complete** bezeichnet den im
 | --- | --- | --- |
 | RUN-01 | [ScheduledRunner.java](../src/main/java/de/neitzel/stalwartadminfx/ScheduledRunner.java#L108) | [RunnerTest.java](../src/test/java/de/neitzel/stalwartadminfx/RunnerTest.java#L155) · Die Prüfung blockiert ein Ziel über den nächsten Termin hinaus. |
 | RUN-02 | [ScheduledRunner.java](../src/main/java/de/neitzel/stalwartadminfx/ScheduledRunner.java#L218) | **Teilweise** · [RunnerNotificationTest](../src/test/java/de/neitzel/stalwartadminfx/RunnerNotificationTest.java) (8e20ed3, macOS ARM64, OpenJDK 25.0.5.1) · Der lokale HTTPS-Empfänger meldete 503, nach dem Neustart 204 für dieselbe Ereignis-ID und denselben Idempotenzschlüssel. In 35 weiteren simulierten Sekunden blieb es bei zwei Anfragen. Das freigegebene Zeitfenster und ein separates Ziel ohne Alarmierung im betriebenen Alarmsystem fehlen. |
+
+## Remaining checks
+
+| Outcome | Kind | Functional | Environment | Evidence | Steps | Acceptance | Automation | Release |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| RUN-02/A | EXTERNAL_INTEGRATION | Complete | Abgetrennter Testempfänger am betriebenen Alarmkanal | Lokaler HTTPS-Test mit 503 und 204 nach Neustart | [Alarmzustellung nach Neustart](OPERATIONS.md#alarmzustellung-nach-neustart) | Identität und Schlüssel bleiben gleich, Empfang bestätigt, Folgezyklus ohne Wiederholung | assisted | review |
